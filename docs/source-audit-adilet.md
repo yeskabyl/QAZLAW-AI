@@ -24,7 +24,12 @@ So Adilet is our working source, and every report tells the user to confirm the 
 | Dates are midnight at UTC+6, even for 2026, although Kazakhstan moved to UTC+5 in 2024. | Convert with a fixed UTC+6. A normal time zone conversion gives the day before. |
 | `adoption_date` can be empty or wrong. For the Civil Code it says 1 March 1995, while the official name says 27 December 1994. | Take the adoption date from the official name. |
 | There is no field for the date when an act started to apply. The act's last articles say it. | Read it from the text and check it by hand (see below). |
-| The Kazakh title field sometimes holds Russian text. | Check the language of titles. |
+| `title_ru` holds the title in the language of the record, Kazakh included. `title_kz` sometimes holds Russian text. | Use `title_ru` for both languages. |
+| The list of editions is paged. One request can return up to 500 entries. | Ask for 500 and compare with the total that the answer states. |
+| The list contains working copies with the status `bak` or `del`. One spelling of `bak` has a Cyrillic "а". The site itself hides them. | Leave them out. |
+| `publication_reference` lists where and when a law was printed, usually two newspapers and the electronic publication. | The earliest date is the first official publication. |
+| Some words contain Latin letters that look like Cyrillic ones, for example "c 01.05.2026" or the "i" in old Kazakh texts. | Letters that look the same count as equal when a quote is compared. |
+| The server does not send the certificate of its issuer. Browsers fetch it themselves. OpenSSL, and so Python on Linux, refuses the connection. | Fetch the missing certificate from the address that the server's certificate names, then verify the complete chain against the usual roots. |
 | Headings use four different HTML patterns. My first parser found 0 of 31 articles in the AI Law. | Account for every article number (see below). |
 | Sections and chapters are marked as headings, but four chapter titles are ordinary paragraphs. One is chapter 18 of the Labour Code, on safety at work. | Account for every chapter number too. Otherwise the articles of chapter 18 would silently land in chapter 17. |
 | English texts are marked "Unofficial translation". They have no article anchors, and the Labour Code has two articles numbered 143. | English is never quoted as law. |
@@ -48,26 +53,58 @@ Under art. 42 of the Law "On Legal Acts" a law enters into force when it is sign
 
 A new act can also wait months before it applies. The edition of the current Constitution is dated 15 March 2026, but it applied only from 1 July. Before that, the Constitution of 1995 was still in force.
 
-**Rule:** the text for a date is the latest edition dated on or before it, provided the act itself had started to apply. If that start date is not established, the article is "unconfirmed". In this project "in force" means "applies", not "signed". The rule for editions was tested on one act, and Phase 4 repeats the test on at least five.
+**Rule:** the text for a date is the latest edition dated on or before it, provided the act itself had started to apply. If that start date is not established, the article is "unconfirmed". In this project "in force" means "applies", not "signed".
+
+*Measured* on all 377 editions that we import, with the Russian texts of thirteen acts. Between two editions that follow each other, 504 articles changed. The footnote of a changed article usually names the law and says when it takes effect. For each article I compared that day with the date of the edition:
+
+| The changed article | Articles |
+|---|---|
+| The law takes effect exactly on the date of the edition. Seen in twelve acts. | 236 |
+| The article has no new footnote. Most of these changes replaced a word in the whole act, and only the note at the top of the act mentions them. | 206 |
+| The law takes effect **later** than the date of the edition | 54 |
+| The law applies to the time before it was signed (Law 172-VIII of 15 March 2025, from 1 January 2025) | 5 |
+| Only an old footnote was corrected, or the law's number is misspelled | 3 |
+
+So the rule holds, with one important exception. **Laws that start ten days after their publication are printed at once**, in an edition dated with the day on which the law was signed. That explains 45 of the 54 early articles. If a law starts later than that, the source waits for the start and only announces the change. Eight others are early by a week or less, because the law's record does not name its first publication. The last one is the rule in Labour Code art. 127-3 that starts on 1 January 2027 (see above).
+
+**Rule for new wordings:** if a footnote names a law that was adopted less than 45 days before the edition, the importer works out the first day on which it applies. It takes the date in the footnote, or the law's first publication plus the period. Until that day the article is "unconfirmed" and the user sees why. If the publication date is not known yet, the article stays "unconfirmed", and the importer asks again the next day.
+
+Two details of the calculation:
+
+- The day of publication is not counted. A law published on 10 July that starts after ten days applies from 21 July.
+- The source counts months from the day after publication. Three laws with a known start confirm this (256-VIII, 213-VIII and 138-VIII), so we count in the same way.
+
+**Known gap:** a law that applies to the past is not projected back. A question about February 2025 gets the wording that was published at that time.
 
 ### Notices inside the text
 
-The Russian texts of the twelve acts below contain 61 notices from the publisher. By a rough count, 25 of them give a plain date for a change. The others include:
+The Russian texts of the acts below contain 78 notices from the publisher. Only 22 of them announce a change on a plain date. The others include:
 
 - provisions that start to apply only after another law does (Entrepreneurial Code, for example art. 22);
 - provisions suspended for three years with a temporary wording (Labour Code arts. 26, 52, 53);
 - wording that applies only to towns and villages with more than 2,000 people (Civil Code, General Part);
 - a provision under review by the Constitutional Court (Labour Code art. 26).
 
-There are also 16 notes about Constitutional Court rulings.
+Fourteen are about the Constitutional Court. Four of its rulings found the text constitutional as it is printed, and those take nothing away from the article. Some of these remarks are printed in red without the word "Note", so the parser cannot rely on that word.
+
+I read all Russian notices one by one and compared the result of the classification. A few conditions are printed in only one of the two languages. Since both texts are the same law, a condition from one language counts for both.
 
 **Rule:** only a notice that announces a change to the printed text on a stated date is turned into a date. Every other notice makes the article "unconfirmed", and the user sees the notice itself.
 
 ### Every article number is accounted for
 
-A missed article is a silent error, so every number from 1 to the last one must be either present or explained by an exclusion notice. On the twelve acts and the Tax Code this check found 65 gaps. Notices explained 64. The last one was a real parser mistake: Civil Code art. 147, the definition of a transaction, had run together with a chapter title.
+A missed article is a silent error, so every number from 1 to the last one must be either present or explained by a note. The prototype found one real mistake this way: Civil Code art. 147, the definition of a transaction, had run together with a chapter title.
 
-The check cannot see a missing inserted article (such as 146-5) or a missing end of the act. For those, the importer compares the list of articles with the previous edition. It refuses an act with an unexplained gap or loss.
+*Measured* with the importer's parser on the 26 current texts and on 351 past editions of the Civil and Labour Codes and the other acts: no number is missing without an explanation. In the current Russian texts 181 numbers are missing on purpose, and each has a note that says why. The Russian and the Kazakh text of every act contain exactly the same article numbers.
+
+The check cannot see a missing inserted article (such as 146-5) or a missing end of the act. For those, the importer compares the list of articles with the other language and with the previous edition. It refuses an act with an unexplained gap or loss.
+
+What the parser had to learn, so that nobody removes it by mistake:
+
+- An article can end by itself. The note then says "действовала до …" ("applied until …") and not "исключена" ("removed").
+- The Kazakh Civil Code prints the bare number "810-812." where articles were removed. The Kazakh Civil Procedure Code writes "133-1 бап" without the hyphen.
+- The Housing Law prints the heading of chapter 7 twice.
+- Some headings hold two at once: "Глава 13 … Параграф 1 …".
 
 ## How often the law changes
 
@@ -79,24 +116,44 @@ A contract needs older editions too. Under Civil Code art. 383 it must comply wi
 
 | Act | ID | Edition | Articles | Russian text, characters |
 |---|---|---|---|---|
-| Constitution | `K2600000000` | 2026-03-15 | 96 | 83,000 |
-| Civil Code, General Part | `K940001000_` | 2026-08-20 | 424 | 405,000 |
-| Civil Code, Special Part | `K990000409_` | 2026-10-21 | 744 | 638,000 |
-| Labour Code | `K1500000414` | 2026-09-06 | 227 | 404,000 |
-| Entrepreneurial Code | `K1500000375` | 2026-10-21 | 380 | 704,000 |
-| Civil Procedure Code | `K1500000377` | 2026-10-21 | 490 | 584,000 |
-| Consumer Protection | `Z100000274_` | 2026-08-20 | 59 | 112,000 |
-| Housing Relations | `Z970000094_` | 2026-09-14 | 168 | 313,000 |
-| Limited Liability Partnerships | `Z980000220_` | 2026-08-13 | 76 | 124,000 |
-| Languages | `Z970000151_` | 2026-07-12 | 38 | 41,000 |
-| Personal Data | `Z1300000094` | 2026-09-14 | 41 | 68,000 |
-| Artificial Intelligence | `Z2500000230` | 2026-08-25 | 31 | 32,000 |
+| Constitution | `K2600000000` | 2026-03-15 | 96 | 81,000 |
+| Civil Code, General Part | `K940001000_` | 2026-08-20 | 415 | 370,000 |
+| Civil Code, Special Part | `K990000409_` | 2026-10-21 | 738 | 581,000 |
+| Labour Code | `K1500000414` | 2026-09-06 | 224 | 376,000 |
+| Entrepreneurial Code | `K1500000375` | 2026-10-21 | 343 | 657,000 |
+| Civil Procedure Code | `K1500000377` | 2026-10-21 | 481 | 533,000 |
+| Consumer Protection | `Z100000274_` | 2026-08-20 | 56 | 105,000 |
+| Housing Relations | `Z970000094_` | 2026-09-14 | 143 | 288,000 |
+| Limited Liability Partnerships | `Z980000220_` | 2026-08-13 | 75 | 116,000 |
+| Languages | `Z970000151_` | 2026-07-12 | 35 | 38,000 |
+| Personal Data | `Z1300000094` | 2026-09-14 | 41 | 64,000 |
+| Artificial Intelligence | `Z2500000230` | 2026-08-25 | 31 | 29,000 |
+| Legal Acts | `Z1600000480` | 2026-07-14 | 71 | 130,000 |
 
-Together that is 2,774 articles, or about 3,600 chunks per language. The Tax Code (848 articles, 2.45 million characters) is left out at first because it would add about 70% more text. The counts come from the prototype parser, which misses at least art. 147.
+Together that is 2,749 articles in each language, 3,539 passages in Russian and 3,530 in Kazakh. Removed articles are not counted. The Law "On Legal Acts" was added as the thirteenth act, because it says which act wins when two disagree and when a law starts to apply. The Tax Code (848 articles, 2.45 million characters) is left out at first because it would add about 70% more text.
+
+### Since when each act applies
+
+| Act | Applies since | How we know |
+|---|---|---|
+| Constitution | 1 July 2026 | art. 94 |
+| Civil Code, General Part | 15 July 1996 | **Date of the oldest edition in the source.** The code itself is from 27 December 1994. The resolution that put it into force (269-XIII) is not in the source. |
+| Civil Code, Special Part | 1 July 1999 | art. 1 of Law 410 of 1 July 1999 |
+| Labour Code | 1 January 2016 | art. 204 |
+| Entrepreneurial Code | 1 January 2016 | art. 324 |
+| Civil Procedure Code | 1 January 2016 | art. 505 |
+| Consumer Protection | 19 August 2010 | art. 44: three months after the publication on 18 May 2010 |
+| Housing Relations | 7 June 1999 | Not stated. Date of the oldest amended edition. |
+| Limited Liability Partnerships | 16 July 1999 | Not stated. Date of the oldest amended edition. |
+| Languages | 20 December 2004 | Not stated. Date of the oldest amended edition. |
+| Personal Data | 26 November 2013 | art. 31: six months after the publication on 25 May 2013 |
+| Artificial Intelligence | 18 January 2026 | art. 31: sixty calendar days after the publication on 18 November 2025 |
+| Legal Acts | 19 April 2016 | art. 67: ten calendar days after the publication on 8 April 2016 |
+
+Where the start is not stated, the date is later than the real one. A question about the time before it gets "not in force", which is wrong for those years, but nobody gets an old text as confirmed. At every import the code checks that the quoted sentence is still in the act.
 
 ## Not checked
 
-- The edition rule on acts other than the Labour Code.
 - What happens to the six September records when a new edition appears.
 - Access to the Reference Control Bank, and gov.kz as a second source.
 - Whether the Kazakh and Russian texts of an article always say the same thing. The law requires both to be authentic (art. 24 of the Law "On Legal Acts"), so if they differ, our code must not choose.

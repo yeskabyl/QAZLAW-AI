@@ -38,10 +38,15 @@ class Notice(Schema):
     ``effective_from`` is set only when the notice announces that the wording printed here will change
     on a stated date. Every other notice (suspended, starts after another law does, applies only to
     some towns, under constitutional review) leaves it empty, and a person has to read the notice.
+    ``applies_from`` is the opposite case: the source already prints a wording that applies only from
+    that date. ``only_information`` marks the ones that take nothing away from the text, such as a ruling
+    that found it constitutional.
     """
 
     text: NonEmpty
     effective_from: date | None = None
+    applies_from: date | None = None
+    only_information: bool = False
 
 
 class Evidence(Schema):
@@ -81,9 +86,49 @@ class Currency(StrEnum):
     UNCONFIRMED = "unconfirmed"
 
 
+class CurrencyReason(StrEnum):
+    """Why a text counts as in force, or not. The page says it in the reader's language."""
+
+    CONFIRMED = "confirmed"
+    EDITION_TOO_NEW = "edition_too_new"
+    START_UNKNOWN = "start_unknown"
+    NOT_STARTED = "not_started"
+    STATUS_UNKNOWN = "status_unknown"
+    ENDED = "ended"
+    LATER_EDITION = "later_edition"
+    TWO_WORDINGS = "two_wordings"
+    APPLIES_LATER = "applies_later"
+    CONDITION = "condition"
+    CHANGE_MISSING = "change_missing"
+    NOT_CHECKED = "not_checked"
+
+
+_IN_ENGLISH: Mapping[CurrencyReason, str] = {
+    CurrencyReason.CONFIRMED: "Edition of {day}, status checked against the source.",
+    CurrencyReason.EDITION_TOO_NEW: "This edition ({day}) is later than the date of the request.",
+    CurrencyReason.START_UNKNOWN: "It is not established when the act started to apply.",
+    CurrencyReason.NOT_STARTED: "The act applies only from {day}.",
+    CurrencyReason.STATUS_UNKNOWN: "The source gives no status that we recognise.",
+    CurrencyReason.ENDED: "The act is no longer in force ({day}).",
+    CurrencyReason.LATER_EDITION: "A later edition exists ({day}).",
+    CurrencyReason.TWO_WORDINGS: "The source holds two wordings of this article for one date.",
+    CurrencyReason.APPLIES_LATER: "This wording applies only from {day}.",
+    CurrencyReason.CONDITION: "The source attaches a condition: {note}",
+    CurrencyReason.CHANGE_MISSING: "A change in force since {day} is missing here.",
+    CurrencyReason.NOT_CHECKED: "The source was last checked on {day}.",
+}
+
+
 class CurrencyCheck(Schema):
     currency: Currency
-    reason: NonEmpty
+    why: CurrencyReason
+    day: date | None = None  # the date that the reason is about
+    note: str | None = None  # the publisher's words, if the reason is a condition
+
+    @property
+    def reason(self) -> str:
+        """In English, for the agents."""
+        return _IN_ENGLISH[self.why].format(day=self.day or "date unknown", note=self.note)
 
 
 DEFAULT_MAX_STATUS_AGE = timedelta(days=7)
@@ -99,39 +144,43 @@ def check_currency(
     """
     edition_date = evidence.edition.edition_date
 
-    def result(currency: Currency, reason: str) -> CurrencyCheck:
-        return CurrencyCheck(currency=currency, reason=reason)
+    def doubt(why: CurrencyReason, day: date | None = None, note: str | None = None) -> CurrencyCheck:
+        return CurrencyCheck(currency=Currency.UNCONFIRMED, why=why, day=day, note=note)
+
+    def not_in_force(why: CurrencyReason, day: date | None) -> CurrencyCheck:
+        return CurrencyCheck(currency=Currency.NOT_IN_FORCE, why=why, day=day)
 
     if edition_date > as_of:
-        return result(Currency.UNCONFIRMED, f"This edition ({edition_date}) is later than {as_of}.")
+        return doubt(CurrencyReason.EDITION_TOO_NEW, edition_date)
     if evidence.effective_date is None:
-        return result(Currency.UNCONFIRMED, "It is not established when the act started to apply.")
+        return doubt(CurrencyReason.START_UNKNOWN)
     if as_of < evidence.effective_date:
-        return result(Currency.NOT_IN_FORCE, f"The act applies only from {evidence.effective_date}.")
+        return not_in_force(CurrencyReason.NOT_STARTED, evidence.effective_date)
     if evidence.status is ActStatus.UNKNOWN:
-        return result(Currency.UNCONFIRMED, "The source gives no status that we recognise.")
+        return doubt(CurrencyReason.STATUS_UNKNOWN)
     if evidence.status in (ActStatus.REPEALED, ActStatus.TERMINATED):
         ended = evidence.out_of_force_since
         if ended is None or as_of >= ended:
-            return result(
-                Currency.NOT_IN_FORCE, f"The act is no longer in force ({ended or 'date unknown'})."
-            )
+            return not_in_force(CurrencyReason.ENDED, ended)
     if evidence.next_edition_date is not None and evidence.next_edition_date <= as_of:
-        return result(Currency.UNCONFIRMED, f"A later edition exists ({evidence.next_edition_date}).")
+        return doubt(CurrencyReason.LATER_EDITION, evidence.next_edition_date)
     if evidence.conflicting_record:
-        return result(Currency.UNCONFIRMED, "The source holds two wordings of this article for one date.")
+        return doubt(CurrencyReason.TWO_WORDINGS)
     for notice in evidence.notices:
+        if notice.only_information:
+            continue
+        if notice.applies_from is not None:
+            if as_of < notice.applies_from:
+                return doubt(CurrencyReason.APPLIES_LATER, notice.applies_from)
+            continue
         if notice.effective_from is None:
-            return result(Currency.UNCONFIRMED, f"The source attaches a condition: {notice.text}")
+            return doubt(CurrencyReason.CONDITION, note=notice.text)
         if edition_date < notice.effective_from <= as_of:
-            return result(
-                Currency.UNCONFIRMED, f"A change in force since {notice.effective_from} is missing here."
-            )
-    if as_of - evidence.status_checked_at.date() > max_status_age:
-        return result(
-            Currency.UNCONFIRMED, f"The source was last checked on {evidence.status_checked_at.date()}."
-        )
-    return result(Currency.IN_FORCE, f"Edition of {edition_date}, status checked against the source.")
+            return doubt(CurrencyReason.CHANGE_MISSING, notice.effective_from)
+    checked = evidence.status_checked_at.date()
+    if as_of - checked > max_status_age:
+        return doubt(CurrencyReason.NOT_CHECKED, checked)
+    return CurrencyCheck(currency=Currency.IN_FORCE, why=CurrencyReason.CONFIRMED, day=edition_date)
 
 
 class Citation(Schema):
@@ -156,11 +205,13 @@ class CitationCheck(Schema):
 
 _QUOTES = dict.fromkeys(map(ord, "«»“”„‟″"), '"')
 _DASHES = dict.fromkeys(map(ord, "‐‑‒–—―−"), "-")
+# The source writes some Latin letters inside Cyrillic words. Nobody can see it, so nobody can quote it.
+_LOOKALIKES = str.maketrans("ABCEHIKMOPTXYaceiopxy", "АВСЕНІКМОРТХУасеіорху")
 
 
-def _comparable(text: str) -> str:
-    """Remove differences of typography and spacing. Wording, digits and case stay as they are."""
-    folded = unicodedata.normalize("NFC", text).translate(_QUOTES | _DASHES)
+def comparable(text: str) -> str:
+    """Remove differences that a reader cannot see. Wording, digits and case stay as they are."""
+    folded = unicodedata.normalize("NFC", text).translate(_QUOTES | _DASHES | _LOOKALIKES)
     return re.sub(r"\s+", " ", folded).strip()
 
 
@@ -176,7 +227,7 @@ def check_citation(
         return CitationCheck(citation=citation, problems=(CitationProblem.UNKNOWN_EVIDENCE,))
 
     problems: list[CitationProblem] = []
-    if _comparable(citation.quote) not in _comparable(source.text):
+    if comparable(citation.quote) not in comparable(source.text):
         problems.append(CitationProblem.QUOTE_NOT_FOUND)
     if not source.edition.language.quotable:
         problems.append(CitationProblem.UNOFFICIAL_LANGUAGE)
