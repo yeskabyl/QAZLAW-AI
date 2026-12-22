@@ -12,6 +12,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                  # needs PostgreSQL on 55432, see docker-compose.test.yml
 uv run pytest tests/unit       # needs nothing
 uv run python -m app.cli --help  # download the embedding model, import the legislation, show what we have
+uv run python -m app.evaluation  # measure search and citation checks on the imported legislation
 ```
 
 The whole platform: `docker compose up -d --build --wait` in the repository root.
@@ -34,7 +35,8 @@ The whole platform: `docker compose up -d --build --wait` in the repository root
 | The same act, language and date can have two different texts | An edition is identified by its content hash |
 | Some chapter headings are plain paragraphs | The importer accounts for every chapter and article number |
 | Laws that start ten days after publication are printed at once, in an edition dated with the day of signing | `knowledge/amendments.py` marks such articles until the law applies |
-| PostgreSQL has no Kazakh word forms | Keyword search uses groups of three letters |
+| PostgreSQL has no Kazakh word forms | Keyword search uses groups of three letters, plus whole words |
+| Fusing keywords and vectors with equal weights made search worse | Change the weight in `law_index.py` only with `python -m app.evaluation search` before and after |
 | A job queue on Redis could drop a job that was being picked up | The queue is a lease on the task's row in PostgreSQL |
 | Claude Opus 5.6 rejects `temperature`, a forced `tool_choice` and switched-off thinking | See `adapters/claude.py`; the history sent back must be append-only |
 

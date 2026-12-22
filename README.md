@@ -4,7 +4,7 @@ A multi-agent assistant for the legislation of Kazakhstan. It is being built to 
 
 It gives legal information, not legal advice, and does not replace a lawyer.
 
-> **Current state: the foundation and the legislation are there, the assistant does not exist yet.** The infrastructure, the agent harness, the nine agents and the import of thirteen acts are built and tested. So far a scripted model has played the agents, because no Claude API key was available. The search, the full workflow and the interface follow. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
+> **Current state: the legislation can be imported and searched, the assistant does not exist yet.** The infrastructure, the agent harness, the nine agents, the import of thirteen acts and the search are built and tested. So far a scripted model has played the agents, because no Claude API key was available. The full workflow and the interface follow. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
 
 ## The idea
 
@@ -24,6 +24,12 @@ curl http://127.0.0.1:8000/health/ready
 No setup is necessary: the first start creates random secrets. [.env.example](.env.example) lists the settings you may want to change.
 
 The import reads thirteen acts in Russian and Kazakh from the official database, one request per second, and turns every article into numbers for the search on your own computer. You can interrupt it: the next run goes on from there. After that the worker asks the source once a day whether anything has changed. `python -m app.cli laws` shows what you have.
+
+To measure the search and the citation checks on the imported legislation (about five minutes):
+
+```bash
+docker compose run --rm -v ./datasets:/datasets:ro worker python -m app.evaluation
+```
 
 ## Work on it
 

@@ -156,32 +156,42 @@ A skill cannot give an agent a tool it is not allowed to use. Product skills liv
 
 **Chunks:** an article of up to 2,000 characters is one chunk. A longer one is cut at its numbered paragraphs, and each piece keeps the article title.
 
-**Search** is hybrid and has three parts. An article number in the query goes to an exact lookup. Everything else is ranked by meaning, using vectors. When the query and the text are in the same language, a keyword score is added with a small weight. Date, status and language filters run in the same SQL query.
+**Search** has three parts:
 
-*Measured* on 220 Labour Code articles. The query is an article's title. The target is the same article in another language, or its text without the title in the same language. Each cell shows how often the right article came first / in the first five.
+1. An article that the question names by act and number is looked up exactly.
+2. Everything else is ranked by meaning, using vectors. The Kazakh and the Russian text of an article are the same law, so the question is compared with both, and the mean of the two counts. The article comes back in the language that was asked for.
+3. For a question in Kazakh or Russian, a keyword score is added: how much of the question's wording the article covers. Rare words count more. Words are compared by their groups of three letters, because PostgreSQL has no Kazakh word forms, and a word that is exactly the same counts in addition.
 
-| Method | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Time per passage |
+Each act is searched only in the edition for the chosen date.
+
+**Which embedding model.** Measured on 220 Labour Code articles. The query is an article's title. The target is the same article in another language, or its text without the title in the same language. Each cell shows how often the right article came first / in the first five.
+
+| Method | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Time per chunk |
 |---|---|---|---|---|
-| Keywords: whole words | 1% / 1% | 0% / 0% | 57% / 82% | – |
 | Keywords: groups of three letters | 12% / 18% | under 1% | 64% / 86% | – |
 | Vectors: e5-small, 118 MB | 55% / 81% | 62% / 90% | 59% / 82% | 38 ms |
 | Vectors: e5-base, 279 MB | 59% / 86% | 81% / 96% | 56% / 81% | 84 ms |
 | **Vectors: bge-m3, 568 MB** | **91% / 98%** | **92% / 99.5%** | **76% / 93%** | 236 ms |
 
-Combining bge-m3 with groups of three letters:
+Keywords cannot connect languages, so vectors are necessary, and bge-m3 (MIT licence, 8-bit version, on the CPU) is clearly better for Kazakh.
 
-| Combination | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Russian → Russian |
-|---|---|---|---|---|
-| Vectors alone | 91% / 98% | 92% / 99.5% | 76% / 93% | 81% / 97% |
-| Rank fusion with equal weights, the usual method | 29% / 54% | 49% / 98% | 70% / 92% | 73% / 95% |
-| Both scores scaled to 0–1, keywords added with weight 0.2 | 90% / 98% | 91% / 99.5% | 78% / 95% | 83% / 98% |
+**Which combination.** Measured with the finished code on all thirteen acts, 2,749 articles. Each cell shows how often the right article was among the first five.
 
-- **bge-m3** (MIT licence, 8-bit version, on the CPU) is clearly better for Kazakh, so it is the choice. Embedding the first corpus should take 30 to 60 minutes on this laptop (an estimate); later updates only need the changed articles.
-- **The usual way to combine results made search worse for every language pair.** A small keyword weight helped a little within one language: five or six more correct first results out of 220. That could be chance, and I chose the weight on the same questions. So we start with the small weight, and Phase 5 decides with all acts.
-- **Keywords cannot connect languages**, so vectors are necessary.
-- **Kazakh keywords are split into groups of three letters**, because PostgreSQL has no Kazakh word forms.
+| Query | Cases per language | Vectors alone: Kazakh / Russian / English | With keywords, as built: Kazakh / Russian / English |
+|---|---|---|---|
+| Everyday question | 55 | 89.1% / 90.9% / 92.7% | 92.7% / **89.1%** / 92.7% |
+| Title of an article | 200 | 99.5% / 100% / – | 99.5% / 100% / – |
+| Words around a number | 100 | 45% / 32% / – | 58% / 56% / – |
+| One rare word | 100 | 20% / 18% / – | 37% / 39% / – |
 
-Titles are easier than real questions, and this is one act. The tables rank the methods; they do not predict accuracy. They also say nothing about queries with rare terms or numbers, where keywords may matter more. The scripts behind these measurements and the source audit were throwaway and are not in the repository. Phases 4 and 5 rebuild them as tested code.
+- **Keywords earn their place where vectors are weak:** numbers and rare words. The price is one everyday question in Russian that is no longer in the first five (49 of 55 instead of 50). We keep this visible instead of tuning the weight until the one question comes out right.
+- **Comparing with both texts matters.** With the Russian text alone, a Kazakh title found its article in the first five in 87% of cases, with both texts in 96% (an experiment on the same acts, 400 titles).
+- **The usual way to combine results, rank fusion with equal weights, made search worse** for every language pair in the first test: 54% instead of 98% for Kazakh → Russian.
+- **Titles are easy,** because the title is part of the indexed text. The everyday questions are closer to real use, but they were written by an AI assistant that had read the articles, and the weight was chosen with the same questions. Real questions will probably do worse.
+
+**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all 8,267 different chunks took 57 minutes while other work was running; later updates only need the articles that changed.
+
+Run it again with `python -m app.evaluation search`. The scripts behind the first table were throwaway and are not in the repository.
 
 ## 9. What the user sees
 
@@ -249,7 +259,7 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | 9. Multilingual quality | The same question in three languages must rest on the same articles; people rate the text |
 | 10. End-to-end success | The expected evidence is cited and nothing rejected is shown |
 
-- **The golden set** holds questions with the articles that a correct answer must cite. It starts in Phase 5 and is stored in `datasets/evaluation/`. Scripts run it automatically.
+- **The golden set** holds questions with the articles that a correct answer must cite. The first one, 55 questions, is in `datasets/evaluation/retrieval.yaml`. `python -m app.evaluation` runs it.
 - **Test data is labelled by origin:** real, altered real, synthetic, written by an engineer, or reviewed by a lawyer. Results are reported separately for each.
 - **Adversarial cases** cover all seven types in the specification.
 - **Comparison with one agent:** the same questions also go to a single agent with the same tools and budget. If nine agents are not better, the report will say so. This runs in Phase 6, while simplifying is still cheap.
@@ -259,9 +269,9 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | Decision | Why | Alternative, and when to reconsider |
 |---|---|---|
 | Our own orchestration engine | The harness you asked for already is a runtime with budgets, permissions and trace. We need a small acyclic plan and one bounded rework loop | LangGraph would add a second control layer and still lacks our permissions and budgets. Reconsider if plans must change while running |
-| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. About 7,200 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
+| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. 8,840 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
 | Own citation check | It also needs to check edition and date. The Claude citation feature cannot be combined with typed output | None planned |
-| Hybrid search led by vectors | Measured: equal weights hurt, a small keyword weight does not | The weight is set again in Phase 5, on all acts and on questions with rare terms |
+| Hybrid search led by vectors | Measured on all acts: keywords help with numbers and rare words, equal weights hurt | A second model that re-ranks the first results, if real questions show that the right article is found but too low |
 | Retrieval without a language model | Search is deterministic, faster, cheaper and testable | Add a model step if measured results need re-ranking |
 | Fact Checker before risks, and a gate after the Writer | Risks should not be rated on wrong findings, and the Writer runs last, so its text needs a check too | None planned |
 | Events as the only state | One record serves state, trace, live view, resume and audit | – |
@@ -275,7 +285,7 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 This follows your suggested structure, with three changes:
 
 - `app/ports.py` holds the interfaces to the outside world, so the core never imports a database or an HTTP client.
-- `app/evaluation` holds only the metrics. Scripts and data are outside the application, in `scripts/` and `datasets/evaluation/`.
+- `app/evaluation` holds the measurements, started with `python -m app.evaluation`. The data is outside the application, in `datasets/evaluation/`.
 - `app/harness` contains the runtime and tool engine; `app/orchestration` contains planning, rework and the final gate. Folders appear when a phase fills them.
 
 ## 15. Known limits

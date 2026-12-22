@@ -7,6 +7,25 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 5: Search and citation checks
+
+**Works:** search in Kazakh, Russian and English over all thirteen acts, in the edition for the chosen date. A question is compared with both official texts of every article, by meaning and by words. `python -m app.evaluation` measures the search and the citation checks on the imported legislation and says for each result where the test data comes from.
+
+**Checked** on the real legislation, 23 December 2026:
+
+- The right article is among the first five results for 93% of the everyday questions in Kazakh and English and 89% in Russian (55 questions), and for at least 99.5% of article titles (200 per language).
+- Keywords help with numbers and rare words: 56–58% instead of 32–45%, and 37–39% instead of 18–20%. The full table is in the [architecture](architecture.md), section 8.
+- All 288 true quotations are recognised. All 1,348 spoiled ones are caught: one changed digit, words in another order, a quote from the wrong article, an article that does not exist, a missing "not", and the wording of an earlier edition.
+- A search takes 0.1–0.3 s on a laptop CPU.
+- 20 rules broken on purpose. All are caught, five of them only since new tests were added.
+
+**Missed target:** hybrid search was to be at least as good as vectors alone for every language. For everyday questions in Russian it finds 49 of 55 instead of 50. We keep it, because it finds far more for numbers and rare words, and we did not tune it further on the same questions.
+
+**Not checked:**
+
+- **Questions of real users.** The 55 questions were written by an AI assistant that had read the articles. No lawyer has reviewed them, and no native speaker has proofread the Kazakh ones.
+- Whether a quote supports a statement. That needs a model, so code can only show that the quote is real and comes from the right edition.
+
 ## Phase 4: Legal knowledge import
 
 **Works:** thirteen acts in Russian and Kazakh are imported from adilet.zan.kz: 2,749 articles per language in the current editions, and 183 earlier editions of the Civil and Labour Codes since January 2024. Every article keeps its section, chapter, notices, edition date and link. One command imports everything or brings it up to date, and the worker does the same once a day. If anything about a page is unexpected, the import of that act stops and the old edition stays.

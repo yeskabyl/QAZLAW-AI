@@ -11,7 +11,7 @@ from app.agents.retrieval import RetrievalAgent
 from app.agents.views import EvidenceView
 from app.harness.contracts import RetrievalQuery, SideEffect, ToolSpec
 from app.harness.tools import Tool, ToolContext, ToolFailed
-from app.ports import StoreUnavailable
+from app.ports import SearchUnavailable, StoreUnavailable
 from app.schemas.base import ActId, ArticleNumber, Language, NonEmpty, Schema
 from app.schemas.run import Failure
 
@@ -84,7 +84,7 @@ def law_tools(retrieval: RetrievalAgent) -> list[Tool]:
     async def find(query: RetrievalQuery, context: ToolContext, if_empty: str) -> LawResult:
         try:
             hits = await retrieval.find(context.session, context.agent, query)
-        except StoreUnavailable as error:
+        except (SearchUnavailable, StoreUnavailable) as error:
             raise ToolFailed(Failure.UNAVAILABLE, "The search is not available right now.") from error
         views = tuple(EvidenceView.of(hit.evidence, query.as_of, hit.passage) for hit in hits)
         return LawResult(results=views, note=None if views else if_empty)
