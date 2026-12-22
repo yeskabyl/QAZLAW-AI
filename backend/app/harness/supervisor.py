@@ -68,6 +68,7 @@ class Supervisor:
         claimed = await self._queue.claim(self._worker_id, self._lease_s)
         if claimed is None:
             return False
+        started = time.monotonic()
         job = asyncio.create_task(self._work(claimed))
         lease = Lease.HELD
         try:
@@ -78,6 +79,8 @@ class Supervisor:
             with suppress(asyncio.CancelledError, Exception):
                 await job
             await self._settle(claimed.task_id, job, lease)
+            duration = round((time.monotonic() - started) * 1000)
+            log.info("task_left", extra={"task_id": claimed.task_id, "duration_ms": duration})
         return True
 
     async def _keep_lease(self, task_id: str, job: asyncio.Task[datetime | None]) -> Lease:

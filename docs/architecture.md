@@ -56,7 +56,19 @@ The stack is the one you specified: Python 3.12, FastAPI, Pydantic, SQLAlchemy a
 4. The Legal Analyst writes claims with quotes and lists assumptions and missing facts.
 5. The Fact Checker tests every claim. Failed claims go back to their author with the reason, at most twice.
 6. The Legal Writer arranges the surviving claims into a report.
-7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, or mentions an article that no claim cites. The Writer gets the reasons and can correct its text, up to three times in all. After that, the user receives a plain report built by code.
+7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, mentions an article that no claim cites, or contains a link. The Writer gets the reasons and can correct its text, up to three times in all. After that, code lists the checked claims as they are, and the same gate looks at every line of that list.
+
+**When something fails, the user still gets something honest:**
+
+| What failed | What the user gets | Status |
+|---|---|---|
+| Nothing | The report | complete |
+| A step ran out of time, tokens or attempts | The report, with a note about what is missing | partial |
+| No claim survived, or the model does not answer | The articles closest to the question, without conclusions | partial |
+| There is no API key | The same, and the report says that no model is connected | partial |
+| The search does not work | A message that there is no answer, and why | failed |
+
+A task is "complete" only if every step finished, every clause was reviewed, an article was found and nothing is left unconfirmed. Code decides this, and also decides who works again after a check.
 
 ### A contract
 
@@ -80,7 +92,7 @@ All nine have their own identity, permissions, limits and trace. Each kind of re
 
 | Agent | Uses a model? | Job | Writes |
 |---|---|---|---|
-| Orchestrator | Yes | Classify, plan, delegate, decide on rework, publish after the gate | Plan |
+| Orchestrator | Plan yes, everything after it no | Classify, plan, delegate, decide on rework, publish after the gate | Plan; the report if the Writer has none |
 | Legal Researcher | Yes | Settle the area of law, find the legal issues and the provisions that bear on them | Issues |
 | Retrieval Agent | No, code | Search and exact article lookup in the right edition | Evidence |
 | Legal Analyst | Yes | Apply provisions to the facts, name assumptions and gaps | Claims |
@@ -205,6 +217,8 @@ Run it again with `python -m app.evaluation search`. The scripts behind the firs
 | – | `rejected` | Invented or contradicted. Kept in the trace, never shown as an answer |
 
 A conclusion is never more certain than the claims it rests on. "Applied on that date" means that our copy of the source says so and was checked within the last seven days. Whether a provision applies to a particular case remains an interpretation.
+
+A paragraph is only as certain as its weakest claim. The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database.
 
 Quotes are always Kazakh or Russian. For an English report the translation is ours and is labelled unofficial. Every report also says that AI produced it, which art. 21 of the AI Law appears to require.
 

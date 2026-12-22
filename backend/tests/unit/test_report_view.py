@@ -1,0 +1,228 @@
+"""The report as a reader sees it, on the page and as a file. All legal text here is invented."""
+
+import re
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
+
+import pytest
+
+from app.orchestration.labels import DOUBTS, STATUSES, TABLES, Doubt, about_currency
+from app.orchestration.markdown import as_markdown, escaped
+from app.orchestration.view import ReportView, view_of
+from app.schemas.base import AgentId, Language
+from app.schemas.claims import Claim, ClaimKind, ClaimVerification, StatementStatus, Support
+from app.schemas.contract import Clause, Confidence, Finding, FindingKind, RiskAssessment, RiskLevel
+from app.schemas.legal import CitationProblem, CurrencyReason, Notice, check_currency
+from app.schemas.report import Report, ReportBlock, ReportSection, SectionKind
+from app.schemas.state import TaskRequest, TaskState
+from tests.unit.builders import NOW, QUOTE, TEXT, TODAY, evidence, reading, rule, verdict
+
+RU = Language.RU
+
+
+def section(kind: SectionKind, *blocks: ReportBlock) -> ReportSection:
+    return ReportSection(kind=kind, blocks=blocks)
+
+
+def view(
+    *sections: ReportSection,
+    claims: tuple[Claim, ...] = (),
+    verdicts: Mapping[str, ClaimVerification] | None = None,
+    findings: tuple[Finding, ...] = (),
+    risks: tuple[RiskAssessment, ...] = (),
+    language: Language = RU,
+    source: Mapping[str, object] | None = None,
+) -> ReportView:
+    state = TaskState(
+        task_id="t1",
+        request=TaskRequest(text="Сколько длится проверка?", reply_language=language, as_of=TODAY),
+        evidence={"e1": evidence(**(source or {}))},
+        claims={claim.claim_id: claim for claim in claims},
+        verifications=verdicts or {claim.claim_id: verdict(claim) for claim in claims if claim.citations},
+        findings={item.finding_id: item for item in findings},
+        risks={item.finding_id: item for item in risks},
+    )
+    report = Report(
+        task_id="t1",
+        language=language,
+        as_of=TODAY,
+        created_at=NOW,
+        author="writer",
+        sections=sections,
+        limitations=("Это не консультация.",),
+    )
+    clause = Clause(clause_id="k2", number="4.2", text="Invented clause", start=0, end=9)
+    return view_of("r1", report, state, (clause,))
+
+
+def answer(text: str = "Не дольше трёх месяцев.", *claim_ids: str) -> ReportSection:
+    return section(SectionKind.ANSWER, ReportBlock(text=text, claim_ids=claim_ids or ("c1",)))
+
+
+def test_a_statement_comes_with_its_quote_article_link_edition_and_label() -> None:
+    shown = view(answer(), claims=(rule(),))
+    [block] = shown.sections[0].blocks
+    assert (block.status, block.label) == (StatementStatus.VERIFIED_FACT, "Проверено по тексту закона")
+    [statement], [source] = shown.statements, shown.sources
+    assert (statement.quotes[0].text, statement.quotes[0].source) == (QUOTE, source.number)
+    assert block.sources == (source.number,) == (1,)
+    assert (source.article, source.text, str(source.url)) == ("36", TEXT, "https://example.org/invented-act")
+    assert source.edition_date == date(2026, 9, 6)
+    assert "06.09.2026" in source.currency_note
+    assert shown.sections[0].title == "Краткий ответ"
+
+
+def test_a_paragraph_is_only_as_certain_as_its_weakest_statement() -> None:
+    sure, unsure = rule("c1"), rule("c2")
+    verdicts = {"c1": verdict(sure), "c2": verdict(unsure, support=Support.PARTIAL)}
+    both = view(answer("Текст", "c1", "c2"), claims=(sure, unsure), verdicts=verdicts)
+    assert both.sections[0].blocks[0].status is StatementStatus.UNCONFIRMED
+    assert both.counts[StatementStatus.VERIFIED_FACT] == 1
+
+
+def test_what_a_conclusion_builds_on_is_shown_too() -> None:
+    conclusion = reading("c2", "c1")
+    shown = view(
+        answer("Вывод", "c2"),
+        claims=(rule("c1"), conclusion),
+        verdicts={"c1": verdict(rule("c1")), "c2": verdict(conclusion)},
+    )
+    assert [item.claim_id for item in shown.statements] == ["c2", "c1"]
+    assert shown.statements[0].builds_on == ("c1",)
+    assert shown.sources[0].article == "36"
+
+
+@pytest.mark.parametrize(
+    ("change", "doubt"),
+    [
+        ({"problems": (CitationProblem.CURRENCY_UNCONFIRMED,)}, Doubt.CURRENCY_UNCONFIRMED),
+        ({"problems": (CitationProblem.NOT_IN_FORCE,)}, Doubt.NOT_IN_FORCE),
+        ({"problems": (CitationProblem.UNOFFICIAL_LANGUAGE,)}, Doubt.UNOFFICIAL_LANGUAGE),
+        ({"support": None}, Doubt.CHECK_UNFINISHED),
+        ({"support": Support.PARTIAL}, Doubt.PARTIAL_SUPPORT),
+        ({"conflicts_with": ("c9",)}, Doubt.CONFLICT),
+    ],
+)
+def test_every_doubt_is_explained_in_the_language_of_the_reader(
+    change: dict[str, object], doubt: Doubt
+) -> None:
+    claim = rule()
+    checked = verdict(claim, **change)  # type: ignore[arg-type]
+    for language in Language:
+        [statement] = view(answer(), claims=(claim,), verdicts={"c1": checked}, language=language).statements
+        assert statement.doubts == (DOUBTS[doubt][language],)
+        assert statement.label == STATUSES[StatementStatus.UNCONFIRMED][language]
+        # The words of the Fact Checker are shown only where they explain something.
+        assert (statement.checker_note is not None) == (doubt is Doubt.PARTIAL_SUPPORT)
+
+
+def test_a_statement_that_was_changed_after_its_check_counts_as_unchecked() -> None:
+    old = verdict(rule(revision=1))
+    [statement] = view(answer(), claims=(rule(revision=2),), verdicts={"c1": old}).statements
+    assert statement.doubts == (DOUBTS[Doubt.NOT_CHECKED][RU],)
+
+
+def test_a_conclusion_from_an_unconfirmed_rule_says_what_it_suffers_from() -> None:
+    weak, conclusion = rule("c1"), reading("c2", "c1")
+    verdicts = {"c1": verdict(weak, support=Support.PARTIAL), "c2": verdict(conclusion)}
+    shown = view(answer("Вывод", "c2"), claims=(weak, conclusion), verdicts=verdicts)
+    assert shown.statements[0].doubts == (DOUBTS[Doubt.BUILDS_ON_DOUBT][RU],)
+
+
+FINDING = Finding(
+    finding_id="f1",
+    author=AgentId.COMPLIANCE,
+    kind=FindingKind.CONFLICT_WITH_LAW,
+    title="Слишком долгая проверка",
+    explanation="Пункт разрешает проверку дольше, чем закон.",
+    clause_ids=("k2",),
+    claim_ids=("c1",),
+)
+RISK = RiskAssessment(
+    finding_id="f1",
+    level=RiskLevel.HIGH,
+    confidence=Confidence.LOW,
+    confidence_reason="Мало данных.",
+    consequence="Условие могут признать недействительным.",
+    lawyer_question="Действителен ли пункт 4.2?",
+)
+
+
+def test_a_finding_names_the_printed_number_of_its_clause_and_keeps_risk_and_confidence_apart() -> None:
+    block = ReportBlock(text="Пункт 4.2 опасен.", finding_ids=("f1",))
+    shown = view(
+        answer(), section(SectionKind.RISKS, block), claims=(rule(),), findings=(FINDING,), risks=(RISK,)
+    )
+    [finding] = shown.findings
+    assert finding.clauses == ("4.2",)
+    assert finding.status is StatementStatus.INTERPRETATION  # a judgement, never a fact
+    assert finding.risk is not None
+    assert (finding.risk.label, finding.risk.confidence_label) == ("Высокий риск", "уверенность низкая")
+    assert shown.sections[1].blocks[0].sources == (1,)
+    text = as_markdown(shown)
+    for part in ("Высокий риск", "4.2", "Действителен ли пункт 4.2?", "Условие могут признать"):
+        assert part in text
+
+
+def test_the_exported_file_has_the_quote_the_link_and_the_limits() -> None:
+    text = as_markdown(view(answer(), claims=(rule(),)))
+    assert f"> {QUOTE}" in text
+    assert "<https://example.org/invented-act>" in text
+    assert "статья 36" in text
+    assert "- Это не консультация." in text
+    assert "искусственного интеллекта" in text
+
+
+HOSTILE = (
+    "![x](https://evil.example/pixel) [нажмите](javascript:alert(1)) <script>alert(1)</script> "
+    "**важно** `код`\n# Заголовок\n1. Список\n- пункт\n> цитата\n---\n| a | b |"
+)
+
+
+def test_times_in_a_report_are_those_of_kazakhstan() -> None:
+    late = datetime(2026, 12, 22, 23, 30, tzinfo=UTC)
+    shown = view(answer(), claims=(rule(),)).model_copy(update={"created_at": late})
+    assert "23.12.2026 04:30 (UTC+5)" in as_markdown(shown)
+
+
+def test_text_from_a_model_cannot_become_a_link_a_picture_or_a_heading() -> None:
+    shown = view(answer(HOSTILE), claims=(rule(),))
+    ours = as_markdown(view(answer("Обычный текст."), claims=(rule(),)))
+    text = as_markdown(shown)
+    active = re.compile(r"(?<!\\)(?:[\[\]<>*`#|!~]|^\d+[.)]\s|^[-+]\s|^---)", re.MULTILINE)
+    added = sorted(set(active.findall(text.replace("\\\\", ""))) - set(active.findall(ours)))
+    assert added == []
+    assert len(active.findall(text)) == len(active.findall(ours))
+
+
+def test_escaping_changes_nothing_in_ordinary_text() -> None:
+    plain = "Срок – не больше 3 (трёх) месяцев; см. пункт 2. Штраф: 10 % в день, «особый случай»."
+    assert escaped(plain) == plain
+
+
+def test_every_name_exists_in_three_languages_with_the_same_fields() -> None:
+    for table in TABLES:
+        for key, names in table.items():
+            assert names.keys() == set(Language), key
+            assert all(text.strip() for text in names.values()), key
+            assert len({frozenset(re.findall(r"\{(\w+)\}", text)) for text in names.values()}) == 1, key
+    codes = [StatementStatus, Doubt, RiskLevel, Confidence, FindingKind, SectionKind, CurrencyReason]
+    known = {key for table in TABLES for key in table}
+    assert {item for code in codes for item in code} <= known
+
+
+def test_the_reason_for_a_doubt_about_the_edition_names_the_date_or_the_condition() -> None:
+    notice = Notice(text="применяется только в городах")
+    conditional = check_currency(evidence(notices=(notice,)), TODAY)
+    assert "применяется только в городах" in about_currency(conditional, RU)
+    later = check_currency(evidence(next_edition_date=date(2026, 12, 1)), TODAY)
+    for language in Language:
+        assert "01.12.2026" in about_currency(later, language)
+
+
+def test_a_missing_fact_is_not_presented_as_a_doubtful_one() -> None:
+    missing = Claim(
+        claim_id="c1", author=AgentId.LEGAL_ANALYST, kind=ClaimKind.MISSING_INFORMATION, text="Нет даты."
+    )
+    [statement] = view(answer(), claims=(missing,)).statements
+    assert (statement.status, statement.doubts) == (StatementStatus.MISSING_INFORMATION, ())

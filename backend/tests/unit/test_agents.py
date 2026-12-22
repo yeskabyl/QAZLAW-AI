@@ -195,6 +195,12 @@ def test_all_nine_agents_are_configured_and_only_retrieval_works_without_a_model
     assert all(tool.spec.side_effect.value == "read" for tool in TOOLS)
 
 
+def test_every_agent_whose_words_the_user_can_read_knows_the_language_of_the_answer() -> None:
+    inside = {AgentId.ORCHESTRATOR, AgentId.LEGAL_RESEARCHER, AgentId.RETRIEVAL}
+    told = {key for key, spec in SPECS.items() if "reply_language" in spec.input_model.model_fields}
+    assert told == set(AgentId) - inside
+
+
 def test_a_configuration_with_a_mistake_does_not_start() -> None:
     with pytest.raises(SystemExit, match="unknown tool get_article"):
         load_configuration("claude-opus-5-6", [])

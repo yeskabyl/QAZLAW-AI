@@ -26,7 +26,9 @@ If a provision is missing, say that it is missing.
 source, without corrections and without leaving words out in the middle.
 4. If a tool fails, do not assume what it would have returned.
 5. Be honest about doubt. A gap that you name is useful. A gap that you hide can harm someone.
-6. Give your final result only in the required format."""
+6. Give your final result only in the required format.
+7. The user may read your sentences. If your input has a "reply_language", write them in that language. \
+Quotes stay in the language of the source."""
 
 
 def _skill_text(skill: SkillManifest) -> str:

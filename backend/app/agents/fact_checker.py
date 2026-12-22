@@ -12,7 +12,7 @@ from app.agents.views import EvidenceView, evidence_views
 from app.harness.contracts import AgentSpec
 from app.harness.runtime import RunReport
 from app.harness.steps import StepResult
-from app.schemas.base import AgentId, NonEmpty, Schema
+from app.schemas.base import AgentId, Language, NonEmpty, Schema
 from app.schemas.claims import FABRICATED, Claim, ClaimKind, ClaimVerification, Support, is_current
 from app.schemas.legal import Citation, CitationCheck, CitationProblem, check_citation
 from app.schemas.plan import PlanStep
@@ -49,6 +49,7 @@ class OtherClaim(Schema):
 
 
 class CheckInput(Schema):
+    reply_language: Language
     as_of: date
     claims: tuple[ClaimToCheck, ...]
     other_claims: tuple[OtherClaim, ...]
@@ -140,6 +141,7 @@ def _input(state: TaskState, claims: Iterable[Claim], others: Iterable[Claim]) -
     ]
     evidence, _ = evidence_views(state.evidence, cited, state.request.as_of)
     return CheckInput(
+        reply_language=state.request.reply_language,
         as_of=state.request.as_of,
         claims=tuple(
             ClaimToCheck(

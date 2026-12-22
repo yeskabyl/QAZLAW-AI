@@ -4,7 +4,7 @@ A multi-agent assistant for the legislation of Kazakhstan. It is being built to 
 
 It gives legal information, not legal advice, and does not replace a lawyer.
 
-> **Current state: the legislation can be imported and searched, the assistant does not exist yet.** The infrastructure, the agent harness, the nine agents, the import of thirteen acts and the search are built and tested. So far a scripted model has played the agents, because no Claude API key was available. The full workflow and the interface follow. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
+> **Current state: questions run from start to finish, but there is no interface yet, and nobody has tested the answers with a real model.** The agent harness, the nine agents, the import of thirteen acts, the search and the workflow are built and tested. No Claude API key was available, so a scripted model has played the agents. Without a key the platform finds the closest articles and says that nobody has analysed them. Contracts and the interface follow. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
 
 ## The idea
 
