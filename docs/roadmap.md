@@ -63,10 +63,10 @@ Done when:
 
 Done when:
 
-- [ ] across all thirteen acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries;
-- [ ] a first golden set exists: at least 30 questions, each with the articles that a correct answer must cite, and a note of who wrote and checked it;
-- [ ] hybrid search is at least as good as vectors alone for every language pair, also on questions with rare terms and numbers. The usual combination failed this in a first test (see the architecture, section 8);
-- [ ] all deliberately invented citations (wrong article, changed number, wrong edition, made-up quote) are caught by code.
+- [x] across all thirteen acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries (99.5%; a query is now compared with both texts at once);
+- [x] a first golden set exists: at least 30 questions, each with the articles that a correct answer must cite, and a note of who wrote and checked it (55 questions in three languages, written by an AI assistant, checked by no lawyer);
+- [ ] hybrid search is at least as good as vectors alone for every language pair, also on questions with rare terms and numbers. **Missed by one question:** 49 of 55 everyday questions in Russian instead of 50. Everything else is equal or clearly better (see the architecture, section 8);
+- [x] all deliberately invented citations (wrong article, changed number, wrong edition, made-up quote) are caught by code.
 
 ### Phase 6: Multi-agent orchestration
 
