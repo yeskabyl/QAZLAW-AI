@@ -1,0 +1,120 @@
+# The whole platform. Start it with:  docker compose up -d --build --wait
+#
+# No setup is needed: the first start creates random secrets in a volume. Settings you may want to change
+# are listed in .env.example.
+name: qazlaw-ai
+
+x-backend: &backend
+  image: qazlaw-ai-backend
+  build: ./backend
+  environment: &environment
+    QAZLAW_ENVIRONMENT: ${QAZLAW_ENVIRONMENT:-development}
+    QAZLAW_SECRETS_DIR: /run/qazlaw
+    QAZLAW_DATABASE_HOST: postgres
+    QAZLAW_DATABASE_PORT: "5432"
+    QAZLAW_REDIS_URL: redis://redis:6379/0
+    QAZLAW_STORAGE_DIR: /data/documents
+    QAZLAW_EMBEDDING_DIR: /models/bge-m3
+    QAZLAW_COOKIE_SECURE: ${QAZLAW_COOKIE_SECURE:-false} # http://localhost has no TLS
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  volumes: &volumes
+    - secrets:/run/qazlaw:ro
+    - documents:/data/documents
+    - models:/models
+  networks: [back]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  secrets:
+    <<: *backend
+    command: [python, -m, app.core.init_secrets, /run/qazlaw]
+    volumes: ["secrets:/run/qazlaw"]
+
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: qazlaw
+      POSTGRES_DB: qazlaw
+      POSTGRES_PASSWORD_FILE: /run/qazlaw/qazlaw_database_password
+    volumes:
+      - secrets:/run/qazlaw:ro
+      - database:/var/lib/postgresql
+    ports: ["127.0.0.1:5433:5432"] # 5432 is often taken by a local PostgreSQL
+    networks: [back]
+    restart: unless-stopped
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U qazlaw -d qazlaw -h 127.0.0.1]
+      interval: 5s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+
+  redis:
+    image: redis:8-alpine
+    # The queue is in PostgreSQL. Redis holds only live events, rate limits and the heartbeat.
+    command: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy volatile-ttl
+    networks: [back]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      retries: 10
+      start_interval: 1s
+      start_period: 10s
+
+  migrate:
+    <<: *backend
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    command: [python, -m, app.main]
+    ports: ["127.0.0.1:8000:8000"]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request as u; u.urlopen("http://127.0.0.1:8000/health/ready", timeout=4)
+      interval: 15s
+      timeout: 6s
+      retries: 4
+      start_period: 40s
+      start_interval: 2s
+
+  worker:
+    <<: *backend
+    command: [python, -m, app.worker]
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, python, -m, app.core.heartbeat]
+      interval: 15s
+      timeout: 8s
+      retries: 4
+      start_period: 40s
+      start_interval: 3s
+
+volumes:
+  secrets:
+  database:
+  documents:
+  models:
+
+networks:
+  back:

@@ -1,1 +1,56 @@
-# QAZLAW-AI
+# QAZLAW AI
+
+A multi-agent assistant for the legislation of Kazakhstan. It is being built to answer legal questions and review contracts in Russian, Kazakh and English, with citations that are checked by code and link to the source.
+
+It gives legal information, not legal advice, and does not replace a lawyer.
+
+> **Current state: the foundation works, the assistant does not exist yet.** The infrastructure, the agent harness and the nine agents are built and tested. So far a scripted model has played the agents, because no Claude API key was available. The law index, the full workflow and the interface follow. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
+
+## The idea
+
+A legal assistant does the most harm when it is wrong and sounds certain. So models read and explain, and code decides what may be called verified. Every statement about the law points to an article that was really retrieved and quotes the exact words it relies on. Code checks the quote, the edition and the date. A separate model call judges whether the quote supports the statement. The citations in a report come from the database, not from a model.
+
+## Start it
+
+You need Docker.
+
+```bash
+docker compose up -d --build --wait
+curl http://127.0.0.1:8000/health/ready
+```
+
+No setup is necessary: the first start creates random secrets. [.env.example](.env.example) lists the settings you may want to change.
+
+## Work on it
+
+You need [uv](https://docs.astral.sh/uv/). It downloads Python 3.12 if it is missing.
+
+```bash
+docker compose -f docker-compose.test.yml up -d --wait   # PostgreSQL and Redis for the tests
+cd backend
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest
+```
+
+`uv run pytest tests/unit` needs no services.
+
+If the project is in a OneDrive folder on Windows, keep the environment outside it. Otherwise OneDrive syncs thousands of files and may fail to link them. In PowerShell, before `uv sync`:
+
+```powershell
+$env:UV_PROJECT_ENVIRONMENT = "$HOME\.venvs\qazlaw-ai"
+$env:UV_LINK_MODE = "copy"
+```
+
+## Documents
+
+- [Architecture](docs/architecture.md): how the system works and why
+- [Roadmap](docs/roadmap.md): ten phases and how we know each is done
+- [Phase reports](docs/phase-reports.md): what was built, checked and not checked
+- [Source audit](docs/source-audit-adilet.md): what the official legal database really returns
+
+## Sources and licence
+
+Legal texts and edition data come from [adilet.zan.kz](https://adilet.zan.kz) (НЦПС «Әділет»). Always confirm the wording in an official publication.
+
+The code is published under the [GNU AGPL v3](LICENSE): if you run a changed version for others, even over the internet, you must offer them its source code. One reason is PyMuPDF, which reads the PDF files and has the same licence.

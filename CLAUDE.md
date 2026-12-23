@@ -1,0 +1,43 @@
+# QAZLAW AI: rules for working on this project
+
+A multi-agent assistant for the legislation of Kazakhstan. Read [docs/architecture.md](docs/architecture.md) before changing how parts fit together, and [docs/roadmap.md](docs/roadmap.md) for what is done and what is not.
+
+## Commands
+
+Run these in `backend/`:
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                  # needs PostgreSQL on 55432, see docker-compose.test.yml
+uv run pytest tests/unit       # needs nothing
+```
+
+The whole platform: `docker compose up -d --build --wait` in the repository root.
+
+## Rules that must not be broken
+
+1. **No invented law.** No article number, quote, date or legal conclusion is written into code, prompts or examples unless it was read from the source. Invented text in tests says that it is invented.
+2. **Code decides what is verified.** A model proposes claims; only `classify` labels them. Never let a model set a status, a URL or an article number that the user sees.
+3. **State changes only through events** (`schemas/state.py`). A new kind of event needs a writer in `WRITERS` and a rule in `TaskState.apply`.
+4. **No content in logs.** Logs and trace records hold IDs, sizes and outcomes. `core/logs.py` drops every field that is not on its list; do not add one that can hold text.
+5. **Untrusted text stays data.** Uploaded files, downloaded pages and tool results never go into system instructions. An agent that reads them has only reading tools.
+6. **Nothing pretends to work.** No placeholder answers. If something needs an API key or a lawyer, say so in the interface and in the docs.
+7. **The core does not import adapters.** `schemas`, `harness`, `agents` and `orchestration` use the protocols in `ports.py`.
+
+## Traps we already fell into
+
+| Trap | What to do |
+|---|---|
+| adilet's dates, `status` codes and `is_actual` flag do not mean what they seem to | Use `knowledge/adilet.py`; the reasons are in [docs/source-audit-adilet.md](docs/source-audit-adilet.md) |
+| The same act, language and date can have two different texts | An edition is identified by its content hash |
+| Some chapter headings are plain paragraphs | The importer accounts for every chapter and article number |
+| PostgreSQL has no Kazakh word forms | Keyword search uses groups of three letters |
+| A job queue on Redis could drop a job that was being picked up | The queue is a lease on the task's row in PostgreSQL |
+| Claude Opus 5.6 rejects `temperature`, a forced `tool_choice` and switched-off thinking | See `adapters/claude.py`; the history sent back must be append-only |
+
+## Style
+
+- Python 3.12, strict mypy, line length 110. Comments say why, not what.
+- Test names are sentences about behaviour. A test must be able to fail: break the rule once and see it.
+- Documentation is in plain English, and says what was measured and what was not.
