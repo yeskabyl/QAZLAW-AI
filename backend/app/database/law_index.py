@@ -17,15 +17,17 @@ from uuid import UUID
 
 import numpy as np
 from numpy.typing import NDArray
-from sqlalchemy import case, select, tuple_
+from sqlalchemy import and_, case, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database.engine import Sessions
 from app.database.models import LawArticle, LawEdition, LawEditionArticle, LawPassage
 from app.database.tasks import transaction
 from app.harness.contracts import RetrievalQuery
 from app.knowledge.chunks import to_embed
+from app.knowledge.contradictions import contradict
 from app.knowledge.keywords import KeywordIndex, language_of
 from app.ports import CoveredAct, Embedder, SearchUnavailable
 from app.schemas.base import Language
@@ -251,16 +253,33 @@ async def _passages(
 async def _evidence(
     session: AsyncSession, keys: Iterable[tuple[UUID, str]]
 ) -> dict[tuple[UUID, str], Evidence]:
+    """Articles by edition and number, each compared with the text of the same date in the other language."""
+    other, place_there, article_there = aliased(LawEdition), aliased(LawEditionArticle), aliased(LawArticle)
+    same_date = and_(
+        other.active,
+        other.act_id == LawEdition.act_id,
+        other.edition_date == LawEdition.edition_date,
+        other.language != LawEdition.language,
+    )
+    same_number = and_(place_there.edition_id == other.id, place_there.number == LawEditionArticle.number)
     rows = await session.execute(
-        select(LawEdition, LawEditionArticle, LawArticle)
+        select(LawEdition, LawEditionArticle, LawArticle, article_there.text)
         .join(LawEditionArticle, LawEditionArticle.edition_id == LawEdition.id)
         .join(LawArticle, LawArticle.id == LawEditionArticle.article_id)
+        .outerjoin(other, same_date)
+        .outerjoin(place_there, same_number)
+        .outerjoin(article_there, article_there.id == place_there.article_id)
         .where(tuple_(LawEditionArticle.edition_id, LawEditionArticle.number).in_(list(keys)))
     )
-    return {(edition.id, place.number): _as_evidence(edition, place, text) for edition, place, text in rows}
+    return {
+        (edition.id, place.number): _as_evidence(edition, place, article, text_there)
+        for edition, place, article, text_there in rows
+    }
 
 
-def _as_evidence(edition: LawEdition, place: LawEditionArticle, article: LawArticle) -> Evidence:
+def _as_evidence(
+    edition: LawEdition, place: LawEditionArticle, article: LawArticle, text_there: str | None
+) -> Evidence:
     reference = EditionRef(
         act_id=edition.act_id,
         language=Language(edition.language),
@@ -268,9 +287,9 @@ def _as_evidence(edition: LawEdition, place: LawEditionArticle, article: LawArti
         content_sha256=edition.content_sha256,
     )
     return Evidence(
+        # The last part comes from the words themselves: another reading of the same page is other evidence.
         evidence_id=(
-            f"{edition.act_id}:{place.number}:{edition.language}:{edition.edition_date}"
-            f":{edition.content_sha256[:8]}"
+            f"{edition.act_id}:{place.number}:{edition.language}:{edition.edition_date}:{article.id[:8]}"
         ),
         edition=reference,
         act_title=edition.title,
@@ -289,7 +308,8 @@ def _as_evidence(edition: LawEdition, place: LawEditionArticle, article: LawArti
         out_of_force_since=edition.out_of_force_since,
         next_edition_date=edition.next_edition_date,
         notices=tuple(place.notices),
-        conflicting_record=place.conflicting,
+        conflicting_record=place.conflicting
+        or (text_there is not None and contradict(article.text, text_there)),
     )
 
 

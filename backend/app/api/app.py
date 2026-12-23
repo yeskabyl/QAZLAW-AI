@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -74,6 +75,7 @@ def create_app(settings: Settings) -> FastAPI:
         async with open_container(settings) as container:
             app.state.container = container
             app.state.limiter = Limiter(container.redis)
+            app.state.live = Counter[str]()
             log.info("api_started")
             yield
 

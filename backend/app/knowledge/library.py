@@ -40,6 +40,7 @@ class StoredEdition:
     document_id: str
     edition_date: date
     content_sha256: str
+    reading: int
     active: bool
 
 

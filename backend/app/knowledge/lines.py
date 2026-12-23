@@ -18,6 +18,7 @@ _RED = re.compile(r"^#?ff0000$", re.IGNORECASE)
 _ANCHOR = re.compile(r"^z\d+$")
 _SIGNATURE = re.compile(r"^(Президент|Қазақстан Республикасының\s+Президент|Премьер-Министр)")
 _SHORTEST_REMARK = 10  # in Kazakh texts a paragraph number alone can be red: "4.", "2)"
+_FOOTNOTE = re.compile(r"^(?:Сноска|Ескерту)\s*\.")  # some are printed like the law
 
 
 class LineKind(StrEnum):
@@ -93,7 +94,7 @@ class _Reader:
         looks = [look for piece, look in self.pieces if _plain(piece)]
         first = looks[0]
         # Links inside grey and red lines are often outside the coloured element.
-        if first.grey and all(look.grey or look.link for look in looks):
+        if (first.grey and all(look.grey or look.link for look in looks)) or _FOOTNOTE.match(text):
             return LineKind.HISTORY
         if first.red and all(look.red or look.link for look in looks) and len(text) >= _SHORTEST_REMARK:
             return LineKind.REMARK

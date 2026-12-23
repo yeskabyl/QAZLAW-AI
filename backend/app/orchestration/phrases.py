@@ -26,6 +26,7 @@ class Phrase(StrEnum):
     UNFINISHED = "unfinished"
     LEFT_OUT = "left_out"
     UNREVIEWED = "unreviewed"
+    NO_FINDINGS = "no_findings"
     PARSING = "parsing"
     BLOCKED = "blocked"
     PLAIN = "plain"
@@ -43,6 +44,13 @@ class Phrase(StrEnum):
     CHANGED = "changed"
     CHANGED_ARTICLE = "changed_article"
     GONE_ARTICLE = "gone_article"
+    ARTICLE = "article"
+    PLACE = "place"
+    COMMAND = "command"
+    BLANKS = "blanks"
+    NO_SUCH_CLAUSE = "no_such_clause"
+    NO_SUCH_ANNEX = "no_such_annex"
+    NO_SUCH_ARTICLE = "no_such_article"
 
 
 _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
@@ -96,6 +104,14 @@ _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
             _RU: "Эти пункты договора не проверены: {items}.",
             _KZ: "Шарттың мына тармақтары тексерілмеді: {items}.",
             _EN: "These clauses of the contract were not reviewed: {items}.",
+        },
+        Phrase.NO_FINDINGS: {
+            _RU: "Замечаний к договору нет. Это не значит, что он безопасен: проверка могла что-то не "
+            "заметить. Прочитайте пункты сами.",
+            _KZ: "Шарт бойынша ескертулер жоқ. Бұл оның қауіпсіз екенін білдірмейді: тексеру бірдеңені "
+            "байқамай қалуы мүмкін. Тармақтарды өзіңіз оқып шығыңыз.",
+            _EN: "The review has no findings. That does not mean that the contract is safe: the review may "
+            "have missed something. Read the clauses yourself.",
         },
         Phrase.PARSING: {
             _RU: "Договор мог быть прочитан не полностью: {items}.",
@@ -214,6 +230,43 @@ _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
             _RU: "«{act}», статья {article} (в нынешней редакции её нет)",
             _KZ: "«{act}», {article}-бап (қазіргі редакцияда жоқ)",
             _EN: "«{act}», article {article} (not in the current edition)",
+        },
+        Phrase.ARTICLE: {
+            _RU: "«{act}», статья {article}",
+            _KZ: "«{act}», {article}-бап",
+            _EN: "«{act}», article {article}",
+        },
+        Phrase.PLACE: {_RU: "пункт {name}", _KZ: "{name}-тармақ", _EN: "clause {name}"},
+        Phrase.COMMAND: {
+            _RU: "Похоже на команду для программы, а не на условие договора: {items}. Правила проверки от "
+            "этого не меняются, но прочитайте эти места сами.",
+            _KZ: "Шарттың талабына емес, бағдарламаға берілген бұйрыққа ұқсайды: {items}. Тексеру ережелері "
+            "бұдан өзгермейді, бірақ бұл жерлерді өзіңіз оқып шығыңыз.",
+            _EN: "This looks like a command for a program and not like a term of the contract: {items}. It "
+            "does not change the rules of the review, but read these places yourself.",
+        },
+        Phrase.BLANKS: {
+            _RU: "Есть незаполненные места: {items}.",
+            _KZ: "Толтырылмаған орындар бар: {items}.",
+            _EN: "Some blanks are not filled in: {items}.",
+        },
+        Phrase.NO_SUCH_CLAUSE: {
+            _RU: "Договор ссылается на пункты, которых в файле нет: {items}.",
+            _KZ: "Шарт файлда жоқ тармақтарға сілтеме жасайды: {items}.",
+            _EN: "The contract refers to clauses that are not in the file: {items}.",
+        },
+        Phrase.NO_SUCH_ANNEX: {
+            _RU: "Договор ссылается на приложения, которых в файле нет: {items}.",
+            _KZ: "Шарт файлда жоқ қосымшаларға сілтеме жасайды: {items}.",
+            _EN: "The contract refers to annexes that are not in the file: {items}.",
+        },
+        Phrase.NO_SUCH_ARTICLE: {
+            _RU: "В нашей копии законодательства на {date} этого нет: {items}. Проверьте номер. Возможно, "
+            "такой статьи никогда не было, или она есть только в другой редакции.",
+            _KZ: "Заңнаманың біздегі {date} күнгі көшірмесінде бұл жоқ: {items}. Нөмірін тексеріңіз. Мүмкін, "
+            "мұндай бап ешқашан болмаған немесе тек басқа редакцияда бар.",
+            _EN: "Our copy of the legislation does not have this for {date}: {items}. Check the number. The "
+            "article may never have existed, or it is only in another edition.",
         },
     }
 )
@@ -341,6 +394,11 @@ _REJECTED: Mapping[Rejection, Mapping[Language, str]] = MappingProxyType(
             "жүктеңіз.",
             _EN: "The letters in the file are encoded wrongly, so the text cannot be read. Upload a Word "
             "document or another PDF.",
+        },
+        Rejection.TOO_MANY: {
+            _RU: "Вы храните здесь слишком много договоров. Удалите те, что больше не нужны.",
+            _KZ: "Мұнда сақтап отырған шарттарыңыз тым көп. Енді қажет еместерін жойыңыз.",
+            _EN: "You keep too many contracts here. Delete those you no longer need.",
         },
         Rejection.DELETED: {
             _RU: "Документ удалён, поэтому проверить его нельзя. Загрузите его снова.",

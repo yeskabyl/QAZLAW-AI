@@ -6,12 +6,18 @@ each kind is found is measured on invented contracts, see ``python -m app.evalua
 
 The same value always gets the same placeholder, in every grammatical form. The table that leads back to the
 real values stays in our storage.
+
+A contract can be written to keep such rules busy for hours. So nothing here repeats without a limit where the
+same characters could be tried again and again, and no text is read once more for every name in it. See
+``test_hostile_texts.py``.
 """
 
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import cached_property
+from itertools import islice
 
 from app.documents.names import COMMON_FIRST_NAMES
 
@@ -86,13 +92,10 @@ def mask(texts: Sequence[str]) -> Masked:
 
 def _without(text: str, taken: Iterable[_Match]) -> str:
     """What was found already is blacked out, so that nothing is found twice."""
+    letters = list(text)
     for item in taken:
-        text = _blacked_out(text, item.start, item.end)
-    return text
-
-
-def _blacked_out(text: str, start: int, end: int) -> str:
-    return text[:start] + "\0" * (end - start) + text[end:]
+        letters[item.start : item.end] = "\0" * (item.end - item.start)
+    return "".join(letters)
 
 
 def _replaced(originals: Sequence[str], found: Sequence[Sequence[_Match]]) -> Masked:
@@ -119,11 +122,11 @@ def _replaced(originals: Sequence[str], found: Sequence[Sequence[_Match]]) -> Ma
 # --- What has a fixed form -----------------------------------------------------------------------------
 
 _UP, _LOW = "A-ZА-ЯЁӘҒҚҢӨҰҮҺІ", "a-zа-яёәғқңөұүһі"
-_DAY = r"(?:\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}\s+\w+\s+\d{4}(?:\s+года?)?)"
+_DAY = r"(?:\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}\s+\w{3,15}\s+\d{4}(?:\s+года?)?)"
 
 # If a pattern has a group, the group is what gets hidden.
 _PATTERNS: tuple[tuple[Kind, re.Pattern[str]], ...] = (
-    (Kind.EMAIL, re.compile(r"(?<![\w.])[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
+    (Kind.EMAIL, re.compile(r"(?<![\w.+-])[\w.+-]++@[\w-]++(?:\.[\w-]++)+")),
     (Kind.ACCOUNT, re.compile(r"(?<!\w)[KК][ZЗ]\s?\d{2}(?:\s?[0-9A-ZА-Я]){16}(?!\w)|(?<!\d)\d{20}(?!\d)")),
     (Kind.CARD, re.compile(r"(?<!\d)\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}(?!\d)")),
     (
@@ -142,14 +145,15 @@ _PATTERNS: tuple[tuple[Kind, re.Pattern[str]], ...] = (
     (
         Kind.DOCUMENT,
         re.compile(
-            r"(?i:удостоверени\w*|паспорт\w*|\w*куәлі\w*|уд\.\s?личности|passport|identity card|id card)"
+            r"(?i:(?:удостоверени|паспорт|куәлі)\w{0,12}+|уд\.\s?личности|passport|identity card|id card)"
             r"[^\d\n]{0,30}?(?:№|N|No\.?)?\s?(?P<it>(?<!\w)[A-ZА-Я]{0,2}\d{7,9})(?!\d)"
         ),
     ),
     (
         Kind.BIRTHDAY,
         re.compile(
-            rf"(?i:дат\w+ рождения|туған күні|date of birth|born(?: on)?|родивш\w+)\W{{0,5}}(?P<it>{_DAY})"
+            r"(?i:дат\w{1,4} рождения|туған күні|date of birth|born(?: on)?|родивш\w{1,8})\W{0,5}"
+            rf"(?P<it>{_DAY})"
             rf"|(?P<too>{_DAY}|\d{{4}})\s*(?i:г\.\s?р\.|года? рождения|жылы туған)"
         ),
     ),
@@ -159,6 +163,7 @@ _BUILDING = (
     r"(?i:д(?:ом|\.)|зд(?:ание|\.)|стр(?:оение|\.)|корп(?:ус|\.)|кв(?:артира|\.)|оф(?:ис|\.)|каб(?:инет|\.)"
     r"|н\.\s?п\.|в\.\s?п\.|нп|вп|блок|подъезд|этаж|помещение)"
 )
+_REST = r"[\w.-]{0,40}+"  # of a word in the name of a street
 _ADDRESS = re.compile(
     # улица Придуманная, д. 15, кв. 3
     r"(?<!\w)(?<!и )(?:\d+-?\w{0,2}\s+)?(?i:ул(?:ица|ице|ицы|\.)|пр(?:оспект\w*|-к?т|\.)|мкрн?\.?"
@@ -168,11 +173,11 @@ _ADDRESS = re.compile(
     rf"(?:(?:\s+[{_LOW}]+){{1,2}}(?=,\s*\d))?"
     rf"(?:,?\s*(?:{_BUILDING}\s*№?\s*(?:[\w/-]*\d[\w/-]*|[А-ЯA-Z](?!\w))|\d+[\w/-]*(?!\s*(?i:кв))))*"
     # Ойдан шығарылған көшесі, 12-үй, 5-кеңсе
-    rf"|(?<!\w)[{_UP}][\w.-]*(?:\s+\w[\w.-]*){{0,3}}"
+    rf"|(?<!\w)[{_UP}]{_REST}(?:\s+\w{_REST}){{0,3}}"
     r"\s+(?i:көше|даңғыл|шағын аудан|ықшам аудан|тұйық)\w{0,5}"
     r"(?:,?\s*№?\s*\d+[\w/]*(?:-?\s?(?i:үй|пәтер|кеңсе|ғимарат|қабат)\w{0,4})?)*"
     # 15 Imaginary Street, office 4
-    r"|(?<!\w)(?:\d+[\w/-]*,?\s+)?(?:[A-Z][\w.-]*\s+){1,3}"
+    rf"|(?<!\w)(?:\d[\w/-]{{0,12}}+,?\s+)?(?:[A-Z]{_REST}\s+){{1,3}}"
     r"(?:Street|St\.|Avenue|Ave\.|Road|Rd\.|Boulevard|Lane)"
     r"(?:,?\s*(?i:house|building|apartment|apt|office|suite|room|floor)?\.?\s*\d+[\w/-]*)*"
 )
@@ -190,7 +195,12 @@ def _by_pattern(pattern: re.Pattern[str]) -> _Finder:
 
 # --- Companies -----------------------------------------------------------------------------------------
 
-_QUOTED = r"(?:«(?:[^«»\n\0]|«[^«»\n\0]*»?)+»|[\"“„](?=\S)[^\"“”„\n\0]+(?<=\S)[\"”“])"
+_INSIDE = r"[^«»\n\0]{0,200}+"
+_QUOTED = (
+    # The last quote of «Фонд «Пример» can be missing, so the inner name gives its own away.
+    rf"(?:«(?!»){_INSIDE}(?:«{_INSIDE}»?{_INSIDE}){{0,5}}»"
+    r"|[\"“„](?=\S)[^\"“”„\n\0]{1,200}+(?<=\S)[\"”“])"
+)
 _FORM = (
     r"(?:ТОО|НАО|АОО|ОАО|ЗАО|ООО|ПАО|АО|КГУ|РГУ|ГУ|РГП|КГП|ГКП|ГККП|КГКП|ОО|ОФ|ЧУ|НУО|ПК|КХ|ФХ|ИП"
     r"|ЖШС|АҚ|ЖК|LLP|LLC|JSC"
@@ -204,15 +214,20 @@ _FORM_AFTER = (
 )
 _COMPANY = re.compile(
     rf"(?<!\w){_FORM}\s*(?P<it>{_QUOTED})|(?P<before>{_QUOTED})\s*{_FORM_AFTER}(?!\w)"
-    r"|(?P<latin>(?:[A-Z][\w&-]*\s+){1,4})(?:LLP|LLC|JSC|Ltd|Inc|GmbH|Limited|Corp|PLC)\b"
+    r"|(?P<latin>(?:[A-Z][\w&-]{0,40}+\s+){1,4})(?:LLP|LLC|JSC|Ltd|Inc|GmbH|Limited|Corp|PLC)\b"
 )
+
+
+_LONGEST_NAME = 30  # words; the first ones are enough to know it again
+
+type _Names = dict[str, _Names]  # a word -> the words that may follow it; "" follows the last one
 
 
 class _Companies:
     """A name in quotes is a company if a legal form stands next to it. «Работодатель» is not one."""
 
     def __init__(self) -> None:
-        self._names: dict[str, None] = {}
+        self._names: _Names = {}
 
     def introduced(self, text: str) -> Iterator[tuple[int, int, str]]:
         for match in _COMPANY.finditer(text):
@@ -223,25 +238,44 @@ class _Companies:
             end = start + len(inside)
             if name != "latin":
                 start, end = start + 1, end - 1  # the quotes stay
-            if key := _key(text[start:end]):
-                self._names[key] = None
-                yield start, end, key
+            if words := _words(text[start:end])[:_LONGEST_NAME]:
+                names = self._names
+                for _, _, word in words:
+                    names = names.setdefault(word, {})
+                names[""] = {}
+                yield start, end, _key(words)
 
     def mentioned(self, text: str) -> Iterator[tuple[int, int, str]]:
-        for key in self._names:
-            words = r"\W+".join(map(re.escape, key.split()))
-            for match in re.finditer(rf"(?<!\w){words}(?!\w)", text, re.IGNORECASE):
-                yield *match.span(), key
+        """The longest name counts: where «Пример Плюс» is written, nobody means «Пример»."""
+        words, first = _words(text), 0
+        while first < len(words):
+            names, after = self._names, first
+            for number in range(first, len(words)):
+                start, _, word = words[number]
+                if word not in names or (number > first and "\0" in text[words[number - 1][1] : start]):
+                    break
+                names = names[word]
+                if "" in names:
+                    after = number + 1
+            if after > first:
+                yield words[first][0], words[after - 1][1], _key(words[first:after])
+            first = max(after, first + 1)
 
 
-def _key(text: str) -> str:
-    return " ".join(re.findall(r"\w+", text)).casefold()
+def _words(text: str) -> list[tuple[int, int, str]]:
+    return [(found.start(), found.end(), found[0].casefold()) for found in re.finditer(r"\w+", text)]
+
+
+def _key(words: Iterable[tuple[int, int, str]]) -> str:
+    return " ".join(word for _, _, word in words)
 
 
 # --- People --------------------------------------------------------------------------------------------
 
-# Words with a capital letter that stand next to names and are none.
+# Words with a capital letter that stand next to names and are none. The first line saves time: in most places
+# there is no capital letter at all.
 _NO_NAME = (
+    rf"(?=[{_UP}])"
     r"(?!(?i:работник|работодател|директор|президент|председател|руководител|представител|управляющ|бухгалтер"
     r"|менеджер|заказчик|исполнител|подрядчик|арендатор|арендодател|наймодател|нанимател|покупател|продав"
     r"|поставщик|займодав|за[её]мщик|кредитор|должник|цедент|цессионар|граждан|господин|госпож|республик|казахстан"
@@ -335,6 +369,10 @@ _ADJECTIVE = re.compile(r"(?:ый|ая|ое|ые|ого|ому|ых)$")
 _LIKE_AHMETOV = re.compile(rf"[{_UP}]\w{{2,}}(?i:[оеё]в)(?i:а|у|ым|ой|е|ы)?")
 
 
+_JUST_BEFORE = 9  # characters: enough to see whether a name stands in the middle of a sentence
+_MOST_PEOPLE = 300
+
+
 @dataclass
 class _Person:
     surname: str | None
@@ -357,19 +395,23 @@ class _People:
 
     def introduced(self, text: str) -> Iterator[tuple[int, int, str]]:
         for form in _FULL_NAMES:
+            letters = list(text)
             for match in form.finditer(text):
                 parts = {key: value for key, value in match.groupdict().items() if value}
                 start = min(match.start(key) for key in parts)
                 end = max(match.end(), *(match.end(key) for key in parts))
-                if "\0" in text[start:end] or ("maybe" in parts and not _is_somebody(parts, text[:start])):
+                before = "".join(letters[max(start - _JUST_BEFORE, 0) : start])
+                if "\0" in letters[start:end] or ("maybe" in parts and not _is_somebody(parts, before)):
                     continue
                 if "two" in parts:
                     parts = _in_order(parts.get("one") or parts["maybe"], parts["two"])
                 yield start, end, self._number_of(_person(parts))
-                text = _blacked_out(text, start, end)
+                letters[start:end] = "\0" * (end - start)
+            text = "".join(letters)
 
     def _number_of(self, person: _Person) -> str:
-        for number, known in enumerate(self._known):
+        # Who comes after so many people is still hidden, but not recognised the next time.
+        for number, known in enumerate(islice(self._known, _MOST_PEOPLE)):
             if known.may_be(person):
                 known.surname = known.surname or person.surname
                 known.given = max(known.given or "", person.given or "", key=len) or None
@@ -378,20 +420,23 @@ class _People:
         self._known.append(person)
         return str(len(self._known) - 1)
 
-    def mentioned(self, text: str) -> Iterator[tuple[int, int, str]]:
-        """Only the surname or only the first name of somebody who was introduced with both."""
+    @cached_property
+    def _stems(self) -> Mapping[str, str]:
+        """Read for the first time when all texts have been searched for full names."""
         stems: dict[str, str] = {}
         for number, person in enumerate(self._known):
             for stem in (person.surname, person.given):
                 if stem and len(stem) > 2:
                     stems.setdefault(stem, str(number))
+        return stems
+
+    def mentioned(self, text: str) -> Iterator[tuple[int, int, str]]:
+        """Only the surname or only the first name of somebody who was introduced with both."""
         for match in _MENTION.finditer(text):
-            stem = _stem(match["word"])
-            if stem in stems:
+            if known := self._stems.get(_stem(match["word"])):
                 initials = {key: match[key] for key in ("g", "p") if match[key]}
-                known = (
-                    self._number_of(_person({"s": match["word"], **initials})) if initials else stems[stem]
-                )
+                if initials:
+                    known = self._number_of(_person({"s": match["word"], **initials}))
                 yield *match.span(), known
 
 

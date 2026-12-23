@@ -7,9 +7,11 @@ This module does what browsers do and never lowers the check: the completed chai
 that certifi trusts, and every connection made with the returned context is verified in full again.
 """
 
+import ipaddress
 import re
 import socket
 import ssl
+import time
 import warnings
 from collections.abc import Callable
 from contextlib import suppress
@@ -92,9 +94,22 @@ def _address_of_issuer(certificate: x509.Certificate) -> str | None:
 
 
 def _download(address: str) -> bytes:
-    if urlsplit(address).scheme != "http":  # always plain HTTP: the certificate carries its own signature
+    """The address comes from a certificate that nobody has verified yet. So it may lead to a small file on
+    the public internet, and not to a service in our own network."""
+    parts = urlsplit(address)
+    if parts.scheme != "http" or not _is_public(parts.hostname or ""):
         raise ssl.SSLCertVerificationError(f"unusual address of an issuer's certificate: {address}")
-    answer = httpx.get(address, timeout=_TIMEOUT_S, follow_redirects=False)
-    if answer.status_code != httpx.codes.OK or len(answer.content) > _MAX_CERTIFICATE_BYTES:
+    data, end = b"", time.monotonic() + _TIMEOUT_S
+    # Always plain HTTP: the certificate carries its own signature.
+    with httpx.stream("GET", address, timeout=_TIMEOUT_S, follow_redirects=False) as answer:
+        for part in answer.iter_bytes():
+            data += part
+            if len(data) > _MAX_CERTIFICATE_BYTES or time.monotonic() > end:
+                raise ssl.SSLCertVerificationError(f"{address} does not end")
+    if answer.status_code != httpx.codes.OK:
         raise ssl.SSLCertVerificationError(f"no certificate at {address}")
-    return answer.content
+    return data
+
+
+def _is_public(host: str) -> bool:
+    return all(ipaddress.ip_address(item[4][0]).is_global for item in socket.getaddrinfo(host, 80))

@@ -10,6 +10,7 @@ from app.core.container import open_container
 from app.core.heartbeat import Pulse, beat
 from app.core.logs import configure_logging
 from app.core.settings import load_settings
+from app.core.watchdog import end_if_frozen
 from app.services.assistant import open_workflow, take_tasks
 from app.services.documents import tidy_up
 from app.services.laws import keep_fresh
@@ -41,6 +42,7 @@ async def main() -> None:
     async with open_container(load_settings()) as container, open_workflow(container) as workflow:
         pulse = Pulse.WITH_MODEL if container.settings.anthropic_api_key else Pulse.WITHOUT_MODEL
         jobs = [
+            asyncio.create_task(end_if_frozen()),
             asyncio.create_task(beat(container.redis, pulse)),
             asyncio.create_task(keep_fresh(container)),
             asyncio.create_task(tidy_up(container)),

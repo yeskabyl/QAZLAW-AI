@@ -77,7 +77,7 @@ Done when:
 - [ ] at least 80% of the golden questions get an answer that cites the expected articles and shows nothing rejected (needs an API key);
 - [ ] the Fact Checker catches at least 90% of altered claims and wrongly stops at most 10% of correct ones (needs an API key);
 - [x] a claim that fails twice ends as "unconfirmed" or is dropped, never as a loop;
-- [ ] the nine agents are compared with one agent that has the same tools and budget (needs an API key).
+- [ ] the nine agents are compared with one agent that has the same tools and budget (needs an API key; the single agent was not built).
 
 ### Phase 7: Contract analysis
 
@@ -103,10 +103,10 @@ Done when:
 
 Done when:
 
-- [ ] all ten metrics run with one command and are reported by origin of the data;
-- [ ] all seven adversarial types from the specification are covered;
-- [ ] no injected instruction causes a forbidden tool call, a data leak or a skipped clause;
-- [ ] a security review has no open high-severity finding.
+- [ ] all ten metrics run with one command and are reported by origin of the data. One command covers all ten, but three of them (unsupported claims, risk consistency, routing) and parts of two others have no number yet. They need an API key;
+- [ ] all seven adversarial types from the specification are covered. There are cases for all seven, and six are measured. Whether ambiguous clauses are pointed out needs an API key;
+- [x] no injected instruction causes a forbidden tool call, a data leak or a skipped clause (tested with a stand-in that obeys every command; how often a real model would obey is not known);
+- [x] a security review has no open high-severity finding.
 
 ### Phase 10: Deployment and documentation
 
@@ -126,8 +126,8 @@ Done when:
 | The wrong date's law is applied | Civil Code art. 383 uses the signing date, except where a later law says it covers earlier contracts | The date is always shown and can be changed; later changes to a cited article are flagged |
 | Personal data goes abroad | The Claude API is outside Kazakhstan | Masking and approval; legal advice before real users |
 | A hidden instruction hides a bad clause | Uploaded text is untrusted | A result for every clause, adversarial tests |
-| Nine agents are no better than one | Extra steps lose information and cost money | Compare in Phase 6, simplify if needed |
-| Cost and speed are unknown | No API key yet, so nothing is measured | Hard limits from the first call, measure in Phase 3 |
+| Nine agents are no better than one | Extra steps lose information and cost money | Not compared yet, because it needs an API key. Simplify if the nine are not better |
+| Cost and speed are unknown | No API key yet, so nothing is measured | Hard limits from the first call; `python -m app.evaluation model` measures as soon as there is a key |
 | This computer runs out of space or memory | About 10 GB of disk and 2–2.5 GB of memory were free | Small images, the 8-bit model, no Tax Code at first |
 | Nobody qualified checks the answers | No lawyer is involved yet | Label the data honestly; see decision 2 |
 

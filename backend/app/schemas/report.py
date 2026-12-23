@@ -23,6 +23,7 @@ from app.schemas.state import TaskState
 class SectionKind(StrEnum):
     NOTICE = "notice"  # a fixed text from code, for example why there is no analysis
     ANSWER = "answer"
+    REMARKS = "remarks"  # what code noticed: references that lead nowhere, blanks, commands to a program
     APPLICABLE_LAW = "applicable_law"
     ANALYSIS = "analysis"
     RISKS = "risks"
@@ -109,19 +110,21 @@ def evidence_of(claim_ids: Iterable[str], state: TaskState) -> list[Evidence]:
     return [state.evidence[key] for key in cited if key in state.evidence]
 
 
-_LINK = re.compile(r"(?:\w+://|\bwww\.)\S*", re.IGNORECASE)
+# All of these read untrusted text, so none may try the same characters again and again.
+_LINK = re.compile(r"(?:\w{1,20}://|\bwww\.)\S*", re.IGNORECASE)
 _NUMBER = r"\d+(?:-\d+)*"
 _LIST = rf"{_NUMBER}(?:\s*(?:,|и|или|по|және|мен|немесе|and|or|to|–|—)\s*{_NUMBER})*"
 _MENTIONS = (
     re.compile(rf"\bст(?:\.|атьи|атья|атье|атью|атьей|атьёй|атей|атьям|атьях|атьями)\s*({_LIST})", re.I),
-    re.compile(rf"({_LIST})\s*-?\s*ба[пб]", re.I),  # Kazakh puts the number first: 36-бап, 36-бабы
+    # Kazakh puts the number first: 36-бап, 36-бабы. The last group says whether the word follows the list.
+    re.compile(rf"(?<!\d)(?<!\d-)({_LIST})(\s*+(?:-\s*+)?ба[пб])?", re.I),
     re.compile(rf"\bart(?:\.|icles?)?\s*({_LIST})", re.I),
 )
 
 
 def mentions(text: str) -> list[tuple[int, int, tuple[str, ...]]]:
     """Where a text names articles: start, end and the numbers, in Russian, Kazakh or English."""
-    found = (match for pattern in _MENTIONS for match in pattern.finditer(text))
+    found = (match for pattern in _MENTIONS for match in pattern.finditer(text) if match.groups()[-1])
     return sorted((item.start(), item.end(), tuple(re.findall(_NUMBER, item[1]))) for item in found)
 
 

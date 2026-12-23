@@ -14,6 +14,7 @@ import pytest
 
 from app.agents import legal_writer, orchestrator
 from app.agents.retrieval import RetrievalAgent
+from app.evaluation.memory import MemoryJournal, MemoryStore
 from app.harness.approvals import ApprovalNeeded
 from app.harness.contracts import ReworkRequest
 from app.harness.model import ModelCallFailed
@@ -57,8 +58,6 @@ from tests.fakes import (
     AMPLE,
     FakeContracts,
     FakeLaw,
-    MemoryJournal,
-    MemoryStore,
     ScriptedModel,
     Turn,
     running_session,
@@ -102,8 +101,8 @@ class Case:
     ) -> "Case":
         return cls(*await running_session(budget, events, request))
 
-    def workflow(self, *script: Turn) -> LegalWorkflow:
-        self.model = ScriptedModel(*script)
+    def workflow(self, *script: Turn, repeat: bool = False) -> LegalWorkflow:
+        self.model = ScriptedModel(*script, repeat=repeat)
         runtime = AgentRuntime(self.model, ToolEngine(law_tools(RetrievalAgent(self.law))), SKILLS)
         return LegalWorkflow(self.law, self.journal, self.contracts, Specialists(runtime, SPECS))
 
@@ -467,6 +466,8 @@ async def test_all_fixed_texts_exist_in_three_languages() -> None:
         ("What does article 29 of the AI law... artificial intelligence say?", [("Z2500000230", "29")]),
         ("Сколько длится отпуск?", []),
         ("Что в статье 5?", []),  # of which act?
+        ("Статья 5 Уголовно-процессуального кодекса", []),  # that is not the code of civil procedure
+        ("Конституциялық заңның 5-бабы", []),  # a constitutional law is not the Constitution
     ],
 )
 def test_a_named_provision_is_looked_up_exactly(text: str, expected: list[tuple[str, str]]) -> None:
@@ -526,6 +527,7 @@ async def test_without_a_model_a_contract_gets_its_clauses_and_the_closest_artic
     (sources,) = [section for section in case.report.sections if section.kind is SectionKind.SOURCES]
     assert [block.clause_ids for block in sources.blocks] == [("k1",), ("k2",)]
     assert all(block.evidence_ids for block in sources.blocks)
+    assert {query.limit for query in case.law.queries} == {3}, "see `answers` in app/evaluation"
     assert "1.2" in sources.blocks[1].text
     assert not case.session.state.approvals, "nothing leaves the platform, so nobody has to allow it"
     assert all("PERSON" not in query.text for query in case.law.queries), (

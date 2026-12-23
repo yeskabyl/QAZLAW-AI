@@ -94,6 +94,11 @@ def test_message_arguments_are_not_logged() -> None:
     assert _line(msg="could not parse %s", args=(MARKER,))["event"] == "could not parse %s"
 
 
+def test_only_the_first_line_of_a_message_is_logged() -> None:
+    forgotten = f"Task exception was never retrieved\nfuture: <Task exception=ValueError('{MARKER}')>"
+    assert _line(msg=forgotten)["event"] == "Task exception was never retrieved"
+
+
 def test_the_text_of_an_exception_is_not_logged() -> None:
     class Strict(Schema):
         size: int

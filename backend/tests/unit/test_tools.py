@@ -9,6 +9,7 @@ from datetime import timedelta
 import pytest
 from pydantic import BaseModel
 
+from app.evaluation.memory import MemoryJournal
 from app.harness.approvals import VALID_FOR, ApprovalNeeded
 from app.harness.contracts import AgentSpec, RetryPolicy, SideEffect, ToolSpec
 from app.harness.session import TaskSession
@@ -17,7 +18,7 @@ from app.schemas.approval import ApprovalDecision, ApprovalRequest
 from app.schemas.base import AgentId, NonEmpty, Schema
 from app.schemas.run import Failure
 from app.schemas.state import RUNTIME, ApprovalDecided, ApprovalRequested
-from tests.fakes import AMPLE, MemoryJournal, question, running_session
+from tests.fakes import AMPLE, question, running_session
 from tests.unit.builders import NOW
 
 SECRET = "MARKER-7f3a"

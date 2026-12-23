@@ -224,7 +224,10 @@ def _write(given: Given) -> BaseModel:
     claims = [about(claim, "claim_ids") for claim in known]
     doubtful = [about(claim, "claim_ids") for claim in known if claim.get("doubt")]
     risks = [about(finding, "finding_ids") for finding in given["findings"][:-1]]
-    sections = [section(SectionKind.ANSWER, claims[0]), section(SectionKind.APPLICABLE_LAW, *claims[1:])]
+    nothing = legal_writer.BlockDraft(text="Проверенных выводов нет.", claim_ids=(), finding_ids=())
+    sections = [section(SectionKind.ANSWER, *(claims[:1] or [nothing]))]
+    if claims[1:]:
+        sections.append(section(SectionKind.APPLICABLE_LAW, *claims[1:]))
     if risks:
         sections.append(section(SectionKind.RISKS, *risks))
     if doubtful:

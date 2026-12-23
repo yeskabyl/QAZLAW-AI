@@ -104,6 +104,29 @@ STATUSES: Mapping[StatementStatus, Names] = {
     StatementStatus.REJECTED: _names("Отклонено", "Қабылданбады", "Rejected"),
 }
 
+# For a paragraph in the Writer's own words. Nobody compared these words with the law, only the statements
+# behind them, so they must not carry the label of a statement.
+BASED_ON: Mapping[StatementStatus, Names] = {
+    StatementStatus.VERIFIED_FACT: _names(
+        "Основано на проверенном по тексту закона",
+        "Заң мәтіні бойынша тексерілгенге негізделген",
+        "Based on what was checked against the law",
+    ),
+    StatementStatus.INTERPRETATION: _names(
+        "Основано на толковании", "Түсіндірмеге негізделген", "Based on an interpretation"
+    ),
+    StatementStatus.ASSUMPTION: _names(
+        "Основано на предположении", "Болжамға негізделген", "Based on an assumption"
+    ),
+    StatementStatus.MISSING_INFORMATION: _names("Не хватает данных", "Дерек жетіспейді", "Facts are missing"),
+    StatementStatus.UNCONFIRMED: _names(
+        "Основано на неподтверждённом",
+        "Расталмаған тұжырымға негізделген",
+        "Based on something that is not confirmed",
+    ),
+    StatementStatus.REJECTED: _names("Отклонено", "Қабылданбады", "Rejected"),
+}
+
 DOUBTS: Mapping[Doubt, Names] = {
     Doubt.NOT_IN_FORCE: _names(
         "на эту дату норма не действовала",
@@ -173,6 +196,9 @@ FINDINGS: Mapping[FindingKind, Names] = {
 SECTIONS: Mapping[SectionKind, Names] = {
     SectionKind.NOTICE: _names("Важно", "Маңызды", "Please note"),
     SectionKind.ANSWER: _names("Краткий ответ", "Қысқаша жауап", "Short answer"),
+    SectionKind.REMARKS: _names(
+        "Что заметила программа", "Бағдарлама нені байқады", "What the program noticed"
+    ),
     SectionKind.APPLICABLE_LAW: _names("Что говорит закон", "Заң не дейді", "What the law says"),
     SectionKind.ANALYSIS: _names("Анализ", "Талдау", "Analysis"),
     SectionKind.RISKS: _names("Риски", "Тәуекелдер", "Risks"),
@@ -220,9 +246,12 @@ _CURRENCY: Mapping[CurrencyReason, Names] = {
         "There is a later edition ({day}) that we do not have.",
     ),
     CurrencyReason.TWO_WORDINGS: _names(
-        "В источнике две разные редакции этой статьи с одной датой.",
-        "Дереккөзде осы баптың бір күнмен белгіленген екі түрлі мәтіні бар.",
-        "The source holds two wordings of this article for one date.",
+        "На одну дату в источнике есть два текста этой статьи, и они расходятся: в двух записях или на двух "
+        "языках.",
+        "Дереккөзде осы баптың бір күнгі екі мәтіні бір-біріне сәйкес келмейді: екі жазбада немесе екі "
+        "тілде.",
+        "For one date the source has two texts of this article that do not agree, in two records or in two "
+        "languages.",
     ),
     CurrencyReason.APPLIES_LATER: _names(
         "Эта редакция статьи действует только с {day}.",

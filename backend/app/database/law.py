@@ -14,7 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as insert_or_skip
 from app.database.engine import Sessions
 from app.database.models import LawArticle, LawEdition, LawEditionArticle, LawImport, LawPassage
 from app.database.tasks import transaction
-from app.knowledge.act import ParsedArticle
+from app.knowledge.act import READING, ParsedArticle
 from app.knowledge.library import ImportResult, NewEdition, Passage, StoredEdition, article_id
 from app.schemas.base import ActId, Language, NonEmpty, Schema
 from app.schemas.legal import ActStatus, Notice
@@ -62,7 +62,12 @@ class PostgresLibrary:
             )
             return [
                 StoredEdition(
-                    str(row.id), str(row.document_id), row.edition_date, row.content_sha256, row.active
+                    str(row.id),
+                    str(row.document_id),
+                    row.edition_date,
+                    row.content_sha256,
+                    row.reading,
+                    row.active,
                 )
                 for row in rows
             ]
@@ -140,6 +145,7 @@ class PostgresLibrary:
                 language=document.language,
                 edition_date=document.edition_date,
                 content_sha256=edition.content_sha256,
+                reading=READING,
                 document_id=UUID(document.document_id),
                 title=document.title,
                 act_type=document.act_type,

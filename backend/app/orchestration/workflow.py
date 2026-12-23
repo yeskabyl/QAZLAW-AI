@@ -22,6 +22,7 @@ from app.harness.steps import StepResult, StepWork, run_step, run_steps
 from app.knowledge.references import named_provisions
 from app.orchestration.contracts import PLACEHOLDER, as_sent
 from app.orchestration.phrases import MODEL_PROVIDER, Phrase, say, why_rejected
+from app.orchestration.remarks import remarks
 from app.orchestration.reporting import (
     Draft,
     Found,
@@ -74,7 +75,7 @@ READING = PlanStep(
     objective="Read the file, split it into clauses and hide personal data.",
 )
 _FOUND_WITHOUT_ANALYSIS = 6
-_FOUND_FOR_A_CLAUSE = 2
+_FOUND_FOR_A_CLAUSE = 3
 _SEARCHED_CHARS = 1_500  # of a clause
 
 
@@ -308,7 +309,8 @@ class LegalWorkflow:
         state = session.state
         acts = await self._law.acts(state.request.reply_language)
         changed = await self._changed_since(state, draft, session.now().astimezone(KAZAKHSTAN).date())
-        report = finish(state, draft, acts, session.now(), contract, changed, ai_generated)
+        noticed = await remarks(state.request, contract, self._law)
+        report = finish(state, draft, acts, session.now(), contract, changed, ai_generated, noticed)
         return ReportWritten(report_id=await self._journal.keep(state.task_id, report.model_dump_json()))
 
     async def _changed_since(self, state: TaskState, draft: Draft, today: date) -> tuple[ChangedArticle, ...]:

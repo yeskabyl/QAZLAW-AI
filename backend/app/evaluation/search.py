@@ -34,7 +34,7 @@ _AT_ONCE = 4
 
 _LONG_WORD = re.compile(r"[а-яёәғқңөұүһі]{8,}")
 _NUMBER = re.compile(r"\d{2,}[%,.]?")
-_NAMES = {Language.RU: "Russian", Language.KZ: "Kazakh", Language.EN: "English"}
+NAMES = {Language.RU: "Russian", Language.KZ: "Kazakh", Language.EN: "English"}
 
 
 @dataclass(frozen=True)
@@ -68,13 +68,13 @@ class RememberingEmbedder:
 def read_questions(file: Path) -> list[SearchCase]:
     cases = yaml.safe_load(file.read_text(encoding="utf-8"))
     return [
-        SearchCase("everyday question", language, case[language], frozenset(map(_place, case["articles"])))
+        SearchCase("everyday question", language, case[language], frozenset(map(place_of, case["articles"])))
         for case in cases
         for language in Language
     ]
 
 
-def _place(reference: str) -> Place:
+def place_of(reference: str) -> Place:
     act_id, number = reference.split(":")
     return act_id, number
 
@@ -144,7 +144,7 @@ async def measure_search(
         count, first = share_of(rank == 1 for rank in found)
         _, among_five = share_of(rank is not None for rank in found)
         _, without_words = share_of(rank is not None for rank in plain[kind, language])
-        name = f"{kind}, {_NAMES[language]}"
+        name = f"{kind}, {NAMES[language]}"
         origin = Origin.AI if kind == "everyday question" else Origin.LAW
         common = {"metric": "1. Retrieval accuracy", "origin": origin, "count": count}
         results += [

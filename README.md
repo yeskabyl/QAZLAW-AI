@@ -29,11 +29,13 @@ There is no open registration, because every user can spend money on the model. 
 
 The import reads thirteen acts in Russian and Kazakh from the official database, one request per second, and turns every article into numbers for the search on your own computer. You can interrupt it: the next run goes on from there. After that the worker asks the source once a day whether anything has changed. `python -m app.cli laws` shows what you have.
 
-To measure the search, the citation checks and the reading of contracts (about six minutes):
+To measure the search, the citation checks, the reading of contracts and more (about ten minutes):
 
 ```bash
 docker compose run --rm -v ./datasets:/datasets:ro worker python -m app.evaluation
 ```
+
+What needs a language model is measured only with an API key and a limit on the money: add `model --spend 20` to this command to spend at most 20 dollars. [Section 12 of the architecture](docs/architecture.md#12-evaluation) shows the results so far.
 
 ## Work on it
 
@@ -71,6 +73,7 @@ $env:UV_LINK_MODE = "copy"
 - [Architecture](docs/architecture.md): how the system works and why
 - [Roadmap](docs/roadmap.md): ten phases and how we know each is done
 - [Phase reports](docs/phase-reports.md): what was built, checked and not checked
+- [Security review](docs/security-review.md): what was found and fixed, what was accepted, what was not tested
 - [Source audit](docs/source-audit-adilet.md): what the official legal database really returns
 
 ## Sources and licence

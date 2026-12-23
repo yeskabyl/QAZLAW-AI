@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 from typing import Any
 from uuid import uuid4
 
@@ -19,6 +20,7 @@ import pytest
 import uvicorn
 from sqlalchemy import text
 
+from app.api import access
 from app.api.app import create_app
 from app.core.container import Container
 from app.core.settings import Settings
@@ -34,8 +36,10 @@ from app.schemas.base import AgentId
 from app.schemas.run import Failure, Usage
 from app.schemas.state import TaskStatus
 from app.security.passwords import hash_password
+from app.services import documents as uploads
 from app.services.assistant import specialists
-from app.services.stores import open_documents
+from app.services.stores import open_documents, open_tasks
+from app.services.tasks import TaskService
 from tests.fakes import ScriptedModel
 from tests.integration.conftest import service_settings
 from tests.integration.test_assistant import AS_OF, Office
@@ -385,6 +389,18 @@ async def test_whoever_lost_the_connection_gets_everything_after_connecting_agai
     assert view["report_id"]
 
 
+async def test_an_open_connection_shows_nothing_more_once_its_session_has_ended(site: Site) -> None:
+    browser, _ = await site.user()
+    email, task_id, seen = (await browser.get("auth/me"))["email"], await browser.ask(), []
+    async with browser.http.stream("GET", f"/api/v1/tasks/{task_id}/events") as stream:
+        async for line in stream.aiter_lines():
+            if line.startswith("event: "):
+                seen.append(line)
+                await site.accounts.set_disabled(email, True)
+                await TaskService(open_tasks(site.office.container)).cancel(task_id)
+    assert seen == ["event: task"]
+
+
 async def test_a_task_can_be_stopped_and_deleted_with_everything_in_it(site: Site) -> None:
     browser, _ = await site.user()
     task_id = await browser.ask()
@@ -540,7 +556,57 @@ async def test_a_file_we_cannot_use_is_refused_with_a_reason_in_the_language_of_
     assert (nothing.status_code, nothing.json()["error"]["code"]) == (422, "invalid_request")
 
 
+async def test_an_upload_lies_on_the_disk_only_encrypted(site: Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    def written(*_: object) -> None:
+        raise AssertionError("the form was written to a temporary file")
+
+    monkeypatch.setattr(SpooledTemporaryFile, "rollover", written)
+    browser, _ = await site.user()
+    data = b"%PDF-" + SECRET.encode() * 300_000  # more than the usual megabyte in memory
+    assert (await browser.upload(data)).status_code == 201
+    [file] = site.office.container.settings.storage_dir.iterdir()
+    assert file.stat().st_size > len(data)
+    assert SECRET.encode() not in file.read_bytes()
+
+
+async def test_a_user_can_keep_only_so_many_contracts(site: Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uploads, "MOST_STORED", 2)
+    browser, _ = await site.user()
+    first, second, third = [await browser.upload() for _ in range(3)]
+    assert (first.status_code, second.status_code) == (201, 201)
+    assert (third.status_code, third.json()["error"]["reason"]) == (422, "too_many")
+    another, _ = await site.user()
+    assert (await another.upload()).status_code == 201
+    await browser.http.delete(f"/api/v1/documents/{first.json()['document_id']}")
+    assert (await browser.upload()).status_code == 201
+
+
 # --- What does not fit ------------------------------------------------------------------------------------
+
+
+async def test_a_user_can_keep_only_so_many_live_connections(
+    site: Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(access, "MOST_LIVE", 2)
+    browser, _ = await site.user()
+    path = f"/api/v1/tasks/{await browser.ask()}/events"
+    async with browser.http.stream("GET", path) as first:
+        async with browser.http.stream("GET", path) as second:
+            assert (first.status_code, second.status_code) == (200, 200)
+            refused = await browser.http.get(path)
+            assert (refused.status_code, refused.json()["error"]["code"]) == (429, "too_many_requests")
+            assert int(refused.headers["retry-after"]) > 0
+            another, _ = await site.user()
+            await another.watch(await another.ask(), until=lambda _: True)
+        async with asyncio.timeout(10):  # the server notices with its next look that the page is gone
+            while (await browser.http.send(browser.http.build_request("GET", path), stream=True)).is_error:
+                await asyncio.sleep(0.1)
+
+
+async def test_a_body_that_never_stops_opening_brackets_is_refused(site: Site) -> None:
+    body, kind = "[" * 60_000, {"Content-Type": "application/json"}
+    answer = await site.stranger().http.post("/api/v1/auth/login", content=body, headers=kind)
+    assert answer.status_code in (400, 422)
 
 
 async def test_a_body_that_is_too_large_or_of_unknown_length_is_not_read(site: Site) -> None:

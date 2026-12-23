@@ -1,8 +1,8 @@
 """Splits an act into articles and accounts for every number that should be there.
 
 A lost article is a silent error: search would simply never find it. So each gap in the numbers of
-articles and chapters needs a note in the text that explains it. Anything unexplained is a problem, and
-the importer refuses an act with problems.
+chapters, articles and paragraphs needs a note in the text that explains it. Anything unexplained is a
+problem, and the importer refuses an act with problems.
 """
 
 import re
@@ -20,6 +20,10 @@ from app.knowledge.notices import (
 )
 from app.schemas.base import ArticleNumber, Language, NonEmpty, Schema
 from app.schemas.legal import Notice
+
+# Raise this with every change of the rules here, in lines.py or in notices.py. The next import then reads
+# every edition again. Without it, a corrected rule would never reach the texts that we already have.
+READING = 2
 
 _NUMBER = r"\d+(?:-\d+)*"
 _ROMAN = r"[IVXІХ]+"  # Latin letters, and the Cyrillic ones that look the same
@@ -55,24 +59,34 @@ _SUBHEADING = re.compile(rf"^(?:{_ROMAN}|\d+)\.\s+\S")
 # Kazakh texts leave the bare number of a removed article: "54-1. Сырттай байқау", "810-812."
 _BARE_NUMBER = re.compile(rf"^({_NUMBER})\.")
 
-# Removed by a law, or written from the start to apply only until a date.
-_REMOVED = r"(?:исключен|алып\s+таст|алынып\s+таст|действовал\w*\s+до\s+\d|дейін\s+қолданыста\s+болды)"
+# Removed by a law, or written from the start to apply only until a date. The end of the word matters:
+# "за исключением случаев" is an ordinary part of the law.
+REMOVED = (  # once the source has a slip of the pen: "тапсталды"
+    r"(?:исключен[аоы]?\b|(?:алып|алынып)\s+тап?ст|действовал\w*\s+до\s+\d|дейін\s+қолданыста\s+болды)"
+)
 _ARTICLES_REMOVED = re.compile(
     rf"(?:Стать[а-я]*\s+(?P<ru>{_NUMBER}(?:\s*(?:[-–—,]|и)\s*{_NUMBER})*)"
-    rf"|(?P<kz>{_NUMBER}(?:\s*(?:[-–—,]|және)\s*{_NUMBER})*)\s*-?\s*бап\w*)\.?[^.;]{{0,30}}?{_REMOVED}",
+    rf"|(?P<kz>{_NUMBER}(?:\s*(?:[-–—,]|және)\s*{_NUMBER})*)\s*-?\s*бап\w*)\.?[^.;]{{0,30}}?{REMOVED}",
     re.IGNORECASE,
 )
 _DIVISION_REMOVED = re.compile(
     rf"(?:(?:Раздел|Подраздел|Глава|главы|Параграф)\s+(?P<ru>{_NUMBER}|{_ROMAN})"
-    rf"|(?P<kz>{_NUMBER}|{_ROMAN})\s*-?\s*(?:{_KZ_DIVISION})\w*)[^.;]{{0,30}}?{_REMOVED}",
+    rf"|(?P<kz>{_NUMBER}|{_ROMAN})\s*-?\s*(?:{_KZ_DIVISION})\w*)[^.;]{{0,30}}?{REMOVED}",
     re.IGNORECASE,
 )
 # An article added and removed later: "Глава 13 дополнена статьей 152-1 ...; исключена Законом ..."
 _ADDED_AND_REMOVED = re.compile(
-    rf"(?:стать(?:ей|ями)\s+(?P<ru>{_NUMBER})|(?P<kz>{_NUMBER})\s*-\s*бап(?:пен|тармен)).*;\s*{_REMOVED}",
+    rf"(?:стать(?:ей|ями)\s+(?P<ru>{_NUMBER})|(?P<kz>{_NUMBER})\s*-\s*бап(?:пен|тармен)).*;\s*{REMOVED}",
     re.IGNORECASE,
 )
-_ONE_REMOVED = re.compile(rf"^\W*(?:Сноска\.\s*)?Статья\s+{_REMOVED}", re.IGNORECASE)
+_ONE_REMOVED = re.compile(rf"^\W*(?:Сноска\.\s*)?Статья\s+{REMOVED}", re.IGNORECASE)
+_PARAGRAPH = re.compile(r"^(\d+)(?:-\d+)*\s*\.")
+# "4. Исключен", "2. - 6. Исключены", "4-8. Алынып тасталды", "2. 01.01.2025 дейін қолданыста болды".
+_PARAGRAPHS_REMOVED = re.compile(
+    r"^(?P<first>\d+)\s*\.?\s*(?:(?:[-–—,]|и|және)\s*(?P<last>\d+)\s*\.?)?"
+    rf"[\s(–—-]*(?:\d{{2}}\.\d{{2}}\.\d{{4}}\s*)?{REMOVED}",
+    re.IGNORECASE,
+)
 _ABOUT_ARTICLE = re.compile(rf"\bстать[яию]\s+({_NUMBER})|^({_NUMBER})\s*-\s*бап", re.IGNORECASE)
 
 
@@ -160,7 +174,10 @@ class _Reader:
         if not self.articles:
             return  # the preamble belongs to no article
         article = self.articles[-1]
-        if (removed := _removed_articles(line.text)) and article.number not in removed:
+        # In old texts such a note looks like the law: "(Статья 2 исключена - Законом РК от ...)".
+        if _ARTICLES_REMOVED.match(line.text.lstrip("( ")) and article.number not in _removed_articles(
+            line.text
+        ):
             self.notes.append((position, line.text))
             return
         article.text.append(line.text)
@@ -187,6 +204,7 @@ def parse_act(source: str, language: Language) -> ParsedAct:
     problems = [*_check_headings(reader), *_check_order(reader.articles)]
     kept = _without_removed(reader, explained, problems)
     problems += _check_articles(kept, reader.notes, explained)
+    problems += [problem for article in kept for problem in _check_paragraphs(article)]
     problems += _check_chapters(reader.divisions, reader.notes, explained)
     return ParsedAct(
         articles=tuple(_finish(article) for article in kept),
@@ -243,9 +261,9 @@ def _without_removed(reader: _Reader, explained: dict[str, str], problems: list[
         if article.text:
             kept.append(article)
             continue
-        removed = (note for note in article.footnotes if re.search(_REMOVED, note, re.IGNORECASE))
+        removed = (note for note in article.footnotes if re.search(REMOVED, note, re.IGNORECASE))
         reason = next(removed, None)
-        if reason is None and re.search(_REMOVED, article.title, re.IGNORECASE):
+        if reason is None and re.search(REMOVED, article.title, re.IGNORECASE):
             reason = article.title
         if reason:
             explained[article.number] = reason
@@ -294,6 +312,20 @@ def _check_articles(
                 left.remove(number)
         problems += [f"article {number} is missing and no note explains it" for number in left]
     return problems
+
+
+def _check_paragraphs(article: _Article) -> list[str]:
+    """Not every paragraph has a number, so this sees less than the check of articles."""
+    numbers = {int(found[1]) for line in article.text if (found := _PARAGRAPH.match(line))}
+    removed: set[int] = set()
+    for note in (*article.text, *article.footnotes, *article.notices):
+        if found := _PARAGRAPHS_REMOVED.match(note):
+            removed.update(range(int(found["first"]), int(found["last"] or found["first"]) + 1))
+    missing = set(range(1, max(numbers, default=0))) - numbers - removed
+    return [
+        f"paragraph {number} of article {article.number} is missing and no note explains it"
+        for number in sorted(missing)
+    ]
 
 
 def _continues_another_act(first: int) -> bool:

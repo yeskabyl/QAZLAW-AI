@@ -82,14 +82,37 @@ def answer(text: str = "Не дольше трёх месяцев.", *claim_ids:
 def test_a_statement_comes_with_its_quote_article_link_edition_and_label() -> None:
     shown = view(answer(), claims=(rule(),))
     [block] = shown.sections[0].blocks
-    assert (block.status, block.label) == (StatementStatus.VERIFIED_FACT, "Проверено по тексту закона")
     [statement], [source] = shown.statements, shown.sources
+    assert (statement.status, statement.label) == (
+        StatementStatus.VERIFIED_FACT,
+        "Проверено по тексту закона",
+    )
     assert (statement.quotes[0].text, statement.quotes[0].source) == (QUOTE, source.number)
     assert block.sources == (source.number,) == (1,)
     assert (source.article, source.text, str(source.url)) == ("36", TEXT, "https://example.org/invented-act")
     assert source.edition_date == date(2026, 9, 6)
     assert "06.09.2026" in source.currency_note
     assert shown.sections[0].title == "Краткий ответ"
+
+
+def test_only_words_that_were_checked_carry_the_label_of_a_check() -> None:
+    """The Writer names the statements behind its words. Nobody checks that the words say the same."""
+    claim = rule()
+    for text, retold, label in (
+        ("Договор безопасен, подписывайте.", True, "Основано на проверенном по тексту закона"),
+        (claim.text, False, "Проверено по тексту закона"),
+    ):
+        [block] = view(answer(text), claims=(claim,)).sections[0].blocks
+        assert (block.retold, block.status, block.label) == (retold, StatementStatus.VERIFIED_FACT, label)
+    about = ReportBlock(text=f"{FINDING.title}. {FINDING.explanation}", finding_ids=("f1",))
+    risks = section(SectionKind.RISKS, about, about.model_copy(update={"text": "Всё в порядке."}))
+    blocks = view(risks, claims=(claim,), findings=(FINDING,)).sections[0].blocks
+    assert [(block.retold, block.label) for block in blocks] == [
+        (False, "Толкование"),
+        (True, "Основано на толковании"),
+    ]
+    notice = view(section(SectionKind.NOTICE, ReportBlock(text="Нет анализа."))).sections[0].blocks[0]
+    assert (notice.retold, notice.label) == (False, None)
 
 
 def test_a_paragraph_is_only_as_certain_as_its_weakest_statement() -> None:

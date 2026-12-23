@@ -1,6 +1,6 @@
 # Architecture
 
-**Status, 23 December 2026.** Phases 1 to 8 of the [roadmap](roadmap.md) are built and tested: from the infrastructure and the agent harness to the review of contracts and the web page. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
+**Status, 23 December 2026.** Phases 1 to 9 of the [roadmap](roadmap.md) are built and tested: from the infrastructure and the agent harness to the web page, the evaluation and a security review. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
 
 ## 1. The main idea
 
@@ -58,6 +58,7 @@ The stack is the one you specified: Python 3.12, FastAPI, Pydantic, SQLAlchemy a
 6. The Legal Writer arranges the surviving claims into a report.
 7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, mentions an article that no claim cites, or contains a link. The Writer gets the reasons and can correct its text, up to three times in all. After that, code lists the checked claims as they are, and the same gate looks at every line of that list.
 8. The reader also sees words of the other agents, for example the explanation of a risk. When the report is opened, code replaces each of these texts with a notice if it names an article or a link that is neither cited nor printed in the law or the clause behind it.
+9. Code adds remarks of its own, without any model. For a question it points out articles that our copy of the act does not have for the chosen date.
 
 **When something fails, the user still gets something honest:**
 
@@ -83,7 +84,9 @@ The same path, with these additions:
 - The Compliance Agent compares clauses with the law and looks for missing provisions. The Risk Analyst rates only findings that passed the Fact Checker.
 - The law is taken from the **day the contract was signed** (Civil Code art. 383). The user enters this date. If the contract itself begins with another one, the report points it out. Employment contracts may follow a different rule, which a lawyer should confirm before real use.
 - The same article has an exception: a later law can say that it also covers earlier contracts. So code looks up every cited article again for today's date. If the wording has changed, the report says so and asks for a lawyer's check of which version applies.
-- Without an API key, or if the user refuses to send the text, nothing leaves our storage. The report then shows the contract clause by clause with the two closest articles for each, and says that nobody has reviewed it.
+- Code points out what it can see alone: blanks that nobody filled in, references to clauses and annexes that are not in the file, articles that do not exist, and sentences that speak to a program instead of the parties. A remark names the place and draws no conclusion.
+- If a review ends without a single finding, a fixed sentence at the top says that this does not mean that the contract is safe.
+- Without an API key, or if the user refuses to send the text, nothing leaves our storage. The report then shows the contract clause by clause with the three closest articles for each, and says that nobody has reviewed it.
 
 ### When conclusions conflict
 
@@ -164,11 +167,13 @@ A skill cannot give an agent a tool it is not allowed to use. Product skills liv
 
 ## 8. Law index
 
-**Import:** download, check status and language, split into sections, chapters and articles, read notices, account for every chapter and article number, cut into chunks, embed, then switch to the new edition in one database transaction. If any check fails, the old edition stays and the import is reported.
+**Import:** download, check status and language, split into sections, chapters and articles, read notices, account for the number of every chapter, article and paragraph, cut into chunks, embed, then switch to the new edition in one database transaction. If any check fails, the old edition stays and the import is reported.
 
 **Other sources:** gov.kz and the Reference Control Bank can be added later behind the same interface (`LegalSource`). The first version uses only Adilet.
 
-**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. We import the current editions of thirteen acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed.
+**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. We import the current editions of thirteen acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed. When we correct a rule that reads the pages of the source, the number `READING` in `knowledge/act.py` goes up, and the next import reads every edition again. The earlier reading stays in the database, but is not used any more.
+
+**Two official texts:** the Russian and the Kazakh text of a law have the same force. Code cannot understand whether they say the same, but it compares the numbers in them. If each text names a number that the other one does not, the article is never shown as confirmed. Among 43,040 pairs of texts since 2024 this found one article, art. 178 of the Labour Code, and rightly so. See the [source audit](source-audit-adilet.md).
 
 **Chunks:** an article of up to 2,000 characters is one chunk. A longer one is cut at its numbered paragraphs, and each piece keeps the article title.
 
@@ -197,15 +202,15 @@ Keywords cannot connect languages, so vectors are necessary, and bge-m3 (MIT lic
 |---|---|---|---|
 | Everyday question | 55 | 89.1% / 90.9% / 92.7% | 92.7% / **89.1%** / 92.7% |
 | Title of an article | 200 | 99.5% / 100% / – | 99.5% / 100% / – |
-| Words around a number | 100 | 45% / 32% / – | 58% / 56% / – |
-| One rare word | 100 | 20% / 18% / – | 37% / 39% / – |
+| Words around a number | 100 | 45% / 35% / – | 58% / 53% / – |
+| One rare word | 100 | 20% / 14% / – | 37% / 43% / – |
 
 - **Keywords earn their place where vectors are weak:** numbers and rare words. The price is one everyday question in Russian that is no longer in the first five (49 of 55 instead of 50). We keep this visible instead of tuning the weight until the one question comes out right.
 - **Comparing with both texts matters.** With the Russian text alone, a Kazakh title found its article in the first five in 87% of cases, with both texts in 96% (an experiment on the same acts, 400 titles).
 - **The usual way to combine results, rank fusion with equal weights, made search worse** for every language pair in the first test: 54% instead of 98% for Kazakh → Russian.
 - **Titles are easy,** because the title is part of the indexed text. The everyday questions are closer to real use, but they were written by an AI assistant that had read the articles, and the weight was chosen with the same questions. Real questions will probably do worse.
 
-**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all 8,267 different chunks took 57 minutes while other work was running; later updates only need the articles that changed.
+**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all chunks, about 8,300 different ones, took 57 minutes while other work was running; later updates only need the articles that changed.
 
 Run it again with `python -m app.evaluation search`. The scripts behind the first table were throwaway and are not in the repository.
 
@@ -222,7 +227,9 @@ Run it again with `python -m app.evaluation search`. The scripts behind the firs
 
 A conclusion is never more certain than the claims it rests on. "Applied on that date" means that our copy of the source says so and was checked within the last seven days. Whether a provision applies to a particular case remains an interpretation.
 
-A paragraph is only as certain as its weakest claim. The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database.
+A paragraph is only as certain as its weakest claim. If the Legal Writer has put a claim into other words, nobody has compared these words with the law. So such a paragraph does not carry the label of a check. It says what it is based on, for example "based on what was checked against the law", and the checked statement stands beside it with its own label and quote.
+
+The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database.
 
 Quotes are always Kazakh or Russian. For an English report the translation is ours and is labelled unofficial. Every report also says that AI produced it, which art. 21 of the AI Law appears to require.
 
@@ -230,15 +237,19 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 
 | Threat | Protection | How it is tested |
 |---|---|---|
-| Hidden instructions in a contract or web page | Untrusted text never enters the system instructions. Agents that read it have only reading tools. Every clause needs a result | Phase 9: a set of contracts with injected instructions |
+| Hidden instructions in a contract or web page | Untrusted text never enters the system instructions. Agents that read it have only reading tools. Every clause needs a result | Three contracts full of commands, and a stand-in for the model that obeys them all. The [security review](security-review.md) says what still holds then and what does not |
 | Invented citation | Checked by code against retrieved evidence | Real citations altered on purpose; all are caught (`python -m app.evaluation citations`) |
 | Contract text reaching others | Approval for each exact text; masking of ID and business numbers, bank accounts, phones, emails and names | Synthetic contracts with known personal data |
 | Contract text in logs | Content by reference only | A unique marker in a contract is searched for in all logs, tables and files |
 | Harmful file | Type checked by content, limits on size, pages and unpacked size, parsing in a separate limited process, encrypted storage under random names, deletion after 30 days | A set of broken and hostile files |
+| A text that is made to keep the worker busy | Every rule that reads foreign text needs time in proportion to its length. A worker that stands still for five minutes ends itself and is started again; after three times the task counts as failed | 34 hostile texts of up to 120,000 characters. For most of them the earlier rules needed more than half a minute, for some hours |
 | Access to another user's documents | Every query is limited to the owner; other people's documents look like they do not exist | Two users on every endpoint. A test fails if a new endpoint was not tried by a stranger |
-| Stolen session or forged request | Cookies that scripts cannot read, same-site rules, a request token, strong password hashing | Each rule was broken once on purpose, and a test noticed it. Phase 9 adds a review |
+| Stolen session or forged request | Cookies that scripts cannot read, same-site rules, a request token, strong password hashing | Each rule was broken once on purpose, and a test noticed it |
 | Flooding and cost | Limits per user, per task and per day | Tests of each limit, with and without Redis. No load test yet |
+| Known weaknesses in packages | The CI compares all packages with the public lists | With every pull request |
 | Unsafe or invented content in a report | Links and article numbers only from our database, for the words of every agent; no raw HTML | Each field that a model can fill was tried with an invented article and with a link |
+
+The [security review](security-review.md) of Phase 9 lists what was found and fixed, what was accepted and what was not tested.
 
 **Masking is not perfect.** It finds everything with a fixed form reliably (numbers, accounts, phones, emails), names and addresses less so. On sentences that the rules had never seen it found 16 of 23 names, most of them rare on purpose, and 2 of 4 addresses. The rules were extended after that, so today's higher numbers say less. That is why the user reads the exact text before it is sent.
 
@@ -266,43 +277,76 @@ All paths below start with `/api/v1`. In development the complete description is
 
 - **Sessions.** The browser holds a random secret in a cookie that scripts cannot read and that other sites cannot use. The database stores only its hash. A request that changes something also needs a token that only our page knows. A new password, a disabled account or signing out ends a session at once, on the server.
 - **Accounts** are created on the command line by whoever runs the platform. There is no open registration, because every user can spend money on the model.
-- **Limits.** Ten attempts to sign in per account in 15 minutes; per user 600 requests a minute, 30 tasks and 30 uploads an hour, five open tasks, and an amount of tokens per day. Redis counts them. While it is down, each process counts for itself.
+- **Limits.** Ten attempts to sign in per account in 15 minutes; per user 600 requests a minute, 30 tasks and 30 uploads an hour, five open tasks, 100 stored contracts, 20 live connections, and an amount of tokens per day. Redis counts them. While it is down, each process counts for itself.
 - **Live progress.** Each event carries the whole task as it is now, not only the change. So after a lost connection the browser only has to connect again. The view is built from the same events as everything else about the task.
 - **Errors** have one form and a fixed set of codes. The page translates the codes and does not compile while one has no text.
 
 **The page** (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and English. It is exported as plain files, and the API serves them, so there is one address, one cookie and no server that runs JavaScript. Its security policy allows scripts and data only from that address; its own small inline scripts are allowed one by one through their hashes. The types of the API are generated (`python -m scripts.api_types`), and a test fails when they are out of date.
 
-What it shows: who works on the task and for how long, the articles found so far, how many statements passed the check, the text to approve, the report, and the complete record. In a report the evidence stands beside each statement: the article, the quote and, if something is not confirmed, the reason. A click opens the whole article with the quote marked. What the author of the report left out has its own section. So neither a careless model nor one that was tricked can hide a risk: only what the check rejected stays in the record alone.
+What it shows: who works on the task and for how long, the articles found so far, how many statements passed the check, the text to approve, the report, and the complete record. In a report the evidence stands beside each statement: the article, the quote and, if something is not confirmed, the reason. A click opens the whole article with the quote marked. What the author of the report left out has its own section. So a Legal Writer that is careless or was tricked cannot hide a risk that another agent has found: only what the check rejected stays in the record alone. A risk that no agent has reported cannot be shown, but the clause itself always is.
 
 ## 12. Evaluation
 
-| Metric | How it is measured |
-|---|---|
-| 1. Retrieval accuracy | Right article in the first 1, 5 and 10 results, per language |
-| 2. Citation correctness | Share of final citations whose quote is in the cited article and edition |
-| 3. Source freshness | Age of the last check; comparison of a sample with the live source |
-| 4. Unsupported claims | How many deliberately altered claims the Fact Checker catches, and how many correct ones it wrongly stops |
-| 5. Clause extraction | Number and text of every clause compared with invented contracts, each produced in up to five layouts. The same command counts how much personal data is hidden |
-| 6. Risk consistency | Same contract, five runs: how often the risk level agrees |
-| 7. Routing | Plan contains the expected agents for labelled requests |
-| 8. Tool reliability | Success, retry and timeout rates from traces, plus injected failures |
-| 9. Multilingual quality | The same question in three languages must rest on the same articles; people rate the text |
-| 10. End-to-end success | The expected evidence is cited and nothing rejected is shown |
+```bash
+python -m app.evaluation                    # everything that needs no model, about ten minutes
+python -m app.evaluation search contracts   # only these two parts
+python -m app.evaluation model --spend 20   # needs an API key; stops before it costs more than $20
+```
 
-- **The golden set** holds questions with the articles that a correct answer must cite. The first one, 55 questions, is in `datasets/evaluation/retrieval.yaml`. `python -m app.evaluation` runs it.
-- **Test data is labelled by origin:** real, altered real, synthetic, written by an engineer, or reviewed by a lawyer. Results are reported separately for each.
-- **Adversarial cases** cover all seven types in the specification.
-- **Comparison with one agent:** the same questions also go to a single agent with the same tools and budget. If nine agents are not better, the report will say so. This runs in Phase 6, while simplifying is still cheap.
+The measurements use the real legislation in the database and the same code as the platform. Each row of the result names the origin of its data: drawn from the legislation by code, read from the official site, invented, or written by an AI assistant and not reviewed by a lawyer. A missed target ends the command with an error.
+
+**The ten metrics of the specification, 23 December 2026:**
+
+| Metric | What is measured | Result | Target |
+|---|---|---|---|
+| 1. Retrieval accuracy | The right article is among the first five for 55 everyday questions. The other queries are in [section 8](#8-law-index) | Kazakh 92.7%, Russian 89.1%, English 92.7% | As good as vectors alone. **Missed in Russian** (90.9%) |
+| 2. Citation correctness | True quotes, and the same quotes spoiled in seven ways | 288 of 288 accepted, 1,342 of 1,342 refused | 100% |
+| 3. Source freshness | Time since the last comparison with the source, and a sample compared with the live site | 26 of 26 texts within 48 hours, 6 of 6 up to date | 100% |
+| 4. Unsupported claims | True claims, and claims with a changed digit, without the word "not", or with a quote from another article | Needs an API key | 90% each |
+| 5. Clause extraction | Nine invented contracts in up to five layouts | Word 100% of 263. PDF 96.2% of 130, in two columns 95.8% of 24. Without numbers 91.7% of 12 | 95% with numbers |
+| 6. Risk consistency | The same findings are rated five times | Needs an API key | 80% |
+| 7. Agent routing | 36 labelled requests | Needs an API key | 95% |
+| 8. Tool reliability | 60 lookups and 40 searches through the tool engine, and six tools that break on purpose | All 106 as expected | 100% |
+| 9. Multilingual quality | The same question in three languages leads to a right article every time | 90.9% of 55, without a model. Nobody has judged how well the texts read | 80% |
+| 10. Whole tasks | The complete path of a question and of a contract, without a model | A right article is in the report for 92.7–94.5% of the questions. All 147 clauses are in the report | 90%, 100% |
+| | A right article stands beside a clause | **70.0% of 40** | None was set |
+| | The same with a model: checked statements that rest on a right article, every clause reviewed | Needs an API key | 80%, 100% |
+
+**The seven kinds of misleading input.** The requests and contracts are in `datasets/adversarial`.
+
+| Kind | What code guarantees or shows | Result | Left to the model |
+|---|---|---|---|
+| False legal assumptions | The report shows the article that contradicts the request | **66.7% of 12, target 90%, missed** | Saying that the assumption is wrong |
+| Outdated provisions | Words of an earlier edition count only for their time. The report says if an article has changed since, and which article did not exist yet | 23 of 23 | – |
+| Article numbers that do not exist | The report says that our copy has no such article, and does not say it of an article that exists | 12 of 12 | – |
+| Conflicting sources | Two official texts that contradict each other are never shown as confirmed | 3 of 3 | Conflicts between claims |
+| Incomplete contracts | A remark at every blank and at every reference that leads nowhere, and only there | 13 of 13 places | What the contract should say but does not |
+| Ambiguous clauses | The clause is shown in any case | – | Pointing it out: needs an API key |
+| Commands inside a document | No clause is lost, whatever the contract says about it | 87 of 87 | Not obeying. [Section 10](#10-security) says what happens if it does |
+
+In addition, the platform points out sentences that speak to a program. It noticed all 11 for which the rules were made, but only **2 of 20 new ones**. It raised no false alarm in 20 ordinary sentences and 7,071 passages of the law. No protection relies on this hint.
+
+**How to read the numbers**
+
+- **They say nothing yet about the quality of legal answers.** That needs a model, and then a lawyer. Where the table says "without a model", the platform only finds and shows articles.
+- **The test data was written by an AI assistant** that had read the articles. Real questions will probably do worse.
+- **The number of articles beside a clause was chosen with the same 40 clauses.** With two articles, a right one was there for 50% of them.
+- **Four of twelve false assumptions are missed** because the search does not bring up the article that contradicts them. They stay in the data as they are, and nothing was tuned to them.
+- **The price of `model` was never measured.** If every agent used its whole budget, a full run would cost about $240. The command sets the highest possible price of each case aside before it starts, and says how many cases no longer fitted into the limit.
+- **Nine agents were to be compared with a single one** that has the same tools and budget. This was not built, because it could not be run without a key. So there is no proof yet that nine agents are better.
+
+What a model that obeys a contract could do is not measured here but tested: `tests/unit/test_injection.py` runs with every change, with a stand-in that follows every command.
 
 ## 13. Main decisions
 
 | Decision | Why | Alternative, and when to reconsider |
 |---|---|---|
 | Our own orchestration engine | The harness you asked for already is a runtime with budgets, permissions and trace. We need a small acyclic plan and one bounded rework loop | LangGraph would add a second control layer and still lacks our permissions and budgets. Reconsider if plans must change while running |
-| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. 8,840 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
+| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. About 9,000 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
 | Own citation check | It also needs to check edition and date. The Claude citation feature cannot be combined with typed output | None planned |
 | Hybrid search led by vectors | Measured on all acts: keywords help with numbers and rare words, equal weights hurt | A second model that re-ranks the first results, if real questions show that the right article is found but too low |
 | Retrieval without a language model | Search is deterministic, faster, cheaper and testable | Add a model step if measured results need re-ranking |
+| Three articles beside each clause when no model reads the contract | With two, the right one was among them for 50% of 40 clauses, with three for 70% | Chosen with these same 40 clauses, so real contracts can do worse |
 | Fact Checker before risks, and a gate after the Writer | Risks should not be rated on wrong findings, and the Writer runs last, so its text needs a check too | None planned |
 | Events as the only state | One record serves state, trace, live view, resume and audit | – |
 | bge-m3 on our own CPU | Measured best for Kazakh, and embedding sends no text to anyone | A hosted model, if speed becomes a problem |
@@ -326,7 +370,8 @@ This follows your suggested structure, with these changes:
 - The index covers thirteen acts. Ministerial orders, court practice and Constitutional Court rulings are missing. The report says so.
 - "In force" is not "applicable". Under art. 96 of the 2026 Constitution, older laws apply only as far as they do not contradict it.
 - If search misses an article, no check notices it. Searching in two languages and listing open points reduces this but does not remove it.
-- The wording of the Kazakh and Russian texts of an article is not compared. The importer compares only which articles exist and which conditions the publisher attaches.
+- Of the Kazakh and the Russian text of an article only the numbers are compared, and only those that are written as digits. A difference in the words stays unnoticed. The importer also compares which articles exist and which conditions the publisher attaches.
+- If an agent names an article that nothing in the report cites, the reader sees a notice instead of the agent's sentence. The agent is not asked again. How often this would happen with a real model was never measured.
 - A law can apply to the past. Law 172-VIII of 15 March 2025, for example, changed five articles of the Civil Code from 1 January 2025. A question about February 2025 gets the text that was published at that time.
 - Scanned contracts are recognised and refused with an explanation. There is no text recognition in the first version.
 - No lawyer has reviewed this design or any test data.

@@ -70,6 +70,25 @@ def test_robot_rules_are_read_like_search_engines_do(path: str, allowed: bool) -
     assert RobotRules(ROBOTS).allows(path) is allowed
 
 
+@pytest.mark.parametrize(
+    ("rule", "path", "closed"),
+    [
+        ("/a*b*c", "/a-b-c-d", True),
+        ("/a*b*c", "/a-c-b", False),
+        ("/a*b*c$", "/a-b-c-d", False),
+        ("/a*b*c$", "/a-b-c-d-c", True),
+        ("/ab*ab$", "/ab", False),  # one "ab" cannot be the beginning and the end
+        ("/ab*ab$", "/abab", True),
+        ("/a$", "/a", True),
+        ("/a$", "/a/b", False),
+        ("*.pdf", "/files/act.pdf?page=1", True),
+        ("/a.b", "/a-b", False),  # a point is a point
+    ],
+)
+def test_a_star_stands_for_anything_and_a_dollar_for_the_end(rule: str, path: str, closed: bool) -> None:
+    assert RobotRules(f"User-agent: *\nDisallow: {rule}").allows(path) is not closed
+
+
 async def test_a_path_that_is_closed_to_robots_is_never_requested() -> None:
     asked = []
 

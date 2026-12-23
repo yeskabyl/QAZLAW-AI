@@ -4,10 +4,15 @@ import asyncio
 import json
 import subprocess
 import sys
+from collections import Counter
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 from fakeredis import FakeAsyncRedis, FakeServer
 
+from app import worker
 from app.core import heartbeat
 from app.core.container import connect_redis
 from app.core.signals import WORK, Signals
@@ -65,6 +70,33 @@ async def test_a_failed_job_ends_the_worker_and_a_finished_one_does_not() -> Non
     stop.set()
     await waiting
     others[0].cancel()
+
+
+async def test_the_worker_starts_each_of_its_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the first one a worker that hangs would never be replaced, and nobody would notice."""
+    jobs, started = ("end_if_frozen", "beat", "keep_fresh", "tidy_up", "take_tasks"), []
+
+    def job(name: str) -> Callable[..., Coroutine[None, None, None]]:
+        async def begin(*_: object) -> None:
+            started.append(name)
+            await asyncio.sleep(0.05)
+            raise LookupError  # this ends the worker, when all others have begun
+
+        return begin
+
+    @asynccontextmanager
+    async def opened(_: object) -> AsyncIterator[SimpleNamespace]:
+        yield SimpleNamespace(settings=SimpleNamespace(anthropic_api_key=None), redis=None)
+
+    for name in jobs:
+        monkeypatch.setattr(worker, name, job(name))
+    monkeypatch.setattr(worker, "open_container", opened)
+    monkeypatch.setattr(worker, "open_workflow", opened)
+    monkeypatch.setattr(worker, "load_settings", lambda: None)
+    with pytest.raises(LookupError):
+        async with asyncio.timeout(3):
+            await worker.main()
+    assert Counter(started) == Counter([*jobs, "take_tasks"])
 
 
 async def test_the_last_words_of_a_crashed_process_hold_no_text() -> None:

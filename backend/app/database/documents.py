@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime, NonNegativeInt
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 
 from app.database.engine import Sessions
 from app.database.models import Document
@@ -78,6 +78,11 @@ class PostgresDocuments:
                 .order_by(Document.created_at.desc(), Document.id)
             )
             return [self._stored(row) for row in rows]
+
+    async def count(self, owner_id: str) -> int:
+        async with transaction(self._sessions) as session:
+            mine = select(func.count()).select_from(Document).where(Document.owner_id == UUID(owner_id))
+            return await session.scalar(mine) or 0
 
     async def delete(self, owner_id: str, document_id: str) -> bool:
         async with transaction(self._sessions) as session:

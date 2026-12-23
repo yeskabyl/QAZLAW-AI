@@ -35,6 +35,7 @@ class Rejection(StrEnum):
     BROKEN = "broken"
     NO_TEXT = "no_text"
     GARBLED = "garbled"  # the letters of the file do not say which characters they are
+    TOO_MANY = "too_many"  # the user keeps as many contracts as one may
     DELETED = "deleted"
 
 
@@ -92,6 +93,10 @@ class Finding(Schema):
         if self.kind is not FindingKind.MISSING_PROVISION and not self.clause_ids:
             raise ValueError(f"a finding of kind {self.kind} must point to a clause")
         return self
+
+    @property
+    def in_words(self) -> str:
+        return f"{self.title}. {self.explanation}"
 
 
 def finding_status(finding: Finding, claims: Mapping[str, StatementStatus]) -> StatementStatus:

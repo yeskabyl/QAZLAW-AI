@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clauseLabel, homesOf, leftOut, statementsBehind } from '../lib/report.ts'
-import type { ReportView } from '../lib/schema.ts'
+import { basisOf, clauseLabel, homesOf, leftOut, statementsBehind } from '../lib/report.ts'
+import type { ReportView, StatementView } from '../lib/schema.ts'
 import { WORDS } from '../lib/words.ts'
 
 const statement = (claim_id: string, ...builds_on: string[]) => ({ claim_id, builds_on })
@@ -19,6 +19,21 @@ test('behind a conclusion stand the rules that it builds on, each of them once',
     statementsBehind(['c3', 'c1', 'unknown'], made).map(item => item.claim_id),
     ['c3', 'c1', 'c2'],
   )
+})
+
+test('a checked statement stands beside a text that does not say it, and no quote stands there twice', () => {
+  const quote = { source: 1, text: 'three months' }
+  const [rule, reading] = [
+    { claim_id: 'c1', text: 'At most three months.', quotes: [quote] },
+    { claim_id: 'c2', text: 'The clause is too long.', quotes: [quote] },
+  ] as unknown as [StatementView, StatementView]
+  const shown = (text: string) =>
+    basisOf([rule, reading], text).map(item => [item.statement.claim_id, item.isSaid, item.quotes.length])
+  assert.deepEqual(shown('APPROVED'), [
+    ['c1', false, 1],
+    ['c2', false, 0],
+  ])
+  assert.deepEqual(shown('At most three months. The clause is too long.'), [['c1', true, 1]])
 })
 
 test('a finding is shown in full once, and where the risks are if it is named there', () => {

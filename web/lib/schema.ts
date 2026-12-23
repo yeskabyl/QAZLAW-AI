@@ -47,6 +47,7 @@ export type Assignment = {
 
 export type BlockView = {
   text: string
+  retold: boolean
   status: StatementStatus | null
   label: string | null
   sources: number[]
@@ -188,7 +189,7 @@ export type Readiness = {
   redis: boolean
 }
 
-export type Rejection = "wrong_type" | "old_or_locked_word" | "password" | "macros" | "too_large" | "too_long" | "broken" | "no_text" | "garbled" | "deleted"
+export type Rejection = "wrong_type" | "old_or_locked_word" | "password" | "macros" | "too_large" | "too_long" | "broken" | "no_text" | "garbled" | "too_many" | "deleted"
 
 export type ReportView = {
   report_id: string
@@ -248,7 +249,7 @@ export type RunResult = {
   event_seqs?: number[]
 }
 
-export type SectionKind = "notice" | "answer" | "applicable_law" | "analysis" | "risks" | "sources" | "limitations" | "lawyer_review"
+export type SectionKind = "notice" | "answer" | "remarks" | "applicable_law" | "analysis" | "risks" | "sources" | "limitations" | "lawyer_review"
 
 export type SectionView = {
   kind: SectionKind

@@ -7,6 +7,41 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 9: Evaluation and security
+
+**Works:** one command, `python -m app.evaluation`, measures the platform on the real legislation. It covers the ten metrics and the seven kinds of misleading input from the specification and says for each number where its data comes from. What needs a language model runs with the same command, but only with an API key and a limit in dollars. Reports now also point out what code alone can see: blanks, references that lead nowhere, articles that do not exist, and sentences that speak to a program.
+
+**Checked:**
+
+- Everything that needs no model. The tables are in [section 12 of the architecture](architecture.md#12-evaluation).
+- What happens if a model obeys a contract in everything, in every role: no tool runs that an agent does not have, nothing is approved or sent, no clause disappears, and no link, article number or quote of the attacker reaches the reader. What code cannot prevent is listed in the [security review](security-review.md).
+- The security review found three weaknesses of high severity, two of medium and four of low. All nine are fixed.
+- 34 texts that were made to be slow, up to 120,000 characters long. Each is read within seconds.
+- All 79 Python packages and all packages of the page were compared with the lists of known weaknesses. Nothing was found, and the CI repeats it.
+- 148 rules broken on purpose, also in the measuring code. All are caught, 41 of them only since tests were added.
+
+**Mistakes of earlier phases that came to light.** All are fixed and have tests:
+
+- **Eleven paragraphs of the law were missing,** among them a part of Civil Code art. 282. The parser had taken "за исключением" ("except") for a note that a paragraph was removed. Phase 4 had said that every article is complete, but only the numbers of articles had been checked. Now paragraphs are counted as well.
+- **The label "checked against the law" stood at words that nobody had checked:** the Writer's own version of a checked statement. Such a paragraph now only says what it is based on, and the checked statement stands beside it.
+- **One contract could keep a worker busy for hours.**
+- **A part of a company's name stayed readable** if another company's name began in the same way.
+- **In builds made on Windows a followed link led to an empty page.** The browser had reported missing files before, and I had taken that for harmless.
+
+**Missed targets:**
+
+- For 4 of 12 requests with a false assumption the report does not show the article that contradicts it. The target was 90%.
+- Search in Russian still misses its target from Phase 5 by one question.
+
+Two numbers have no target but are weak: a right article stands beside only 70% of the clauses, and only 2 of 20 new sentences that speak to a program are noticed.
+
+**Not checked:**
+
+- **Everything that a real model does:** unsupported claims, risk levels, routing, the quality of answers, and the comparison of nine agents with one. The last one was not built.
+- Whether the expected answers are right. An AI assistant wrote them after reading the articles, and no lawyer has looked at them.
+- The security of the platform by somebody else. The review was done by the same AI assistant that wrote the code.
+- The platform under load.
+
 ## Phase 8: API and interface
 
 **Works:** a user signs in, asks a question or uploads a contract, sees exactly what would be sent to the model and decides. The page then shows who is working on the task, and in the end the report, with the evidence beside each statement. Every step can be opened, with what went into it and what came out. It works in Russian, Kazakh and English and on a phone. One address serves the page and the API.

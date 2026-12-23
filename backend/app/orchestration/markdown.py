@@ -12,7 +12,7 @@ from app.schemas.base import KAZAKHSTAN
 from app.schemas.contract import Obligation
 
 _SPECIAL = re.compile(r"([\\`*_{}\[\]<>#|!~])")
-_LIST_OR_RULE = re.compile(r"^(\s*)([-+=]|\d+[.)])(?=\s|[-=]|$)", re.MULTILINE)
+_LIST_OR_RULE = re.compile(r"^([^\S\n]*)([-+=]|\d+[.)])(?=\s|[-=]|$)", re.MULTILINE)
 
 
 def escaped(text: str) -> str:

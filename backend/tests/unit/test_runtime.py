@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 import pytest
 
+from app.evaluation.memory import MemoryJournal
 from app.harness.contracts import AgentSpec, Condition, ModelProfile, RetryPolicy, SideEffect, ToolSpec
 from app.harness.limits import LimitReached, Meter
 from app.harness.model import ModelCallFailed
@@ -13,7 +14,7 @@ from app.harness.session import TaskSession
 from app.harness.tools import Tool, ToolContext, ToolEngine
 from app.schemas.base import AgentId, NonEmpty, Schema
 from app.schemas.run import Budget, Failure, Outcome, Usage
-from tests.fakes import AMPLE, MemoryJournal, ScriptedModel, message, question, running_session, says, uses
+from tests.fakes import AMPLE, ScriptedModel, message, question, running_session, says, uses
 
 
 class Answer(Schema):
@@ -144,6 +145,16 @@ async def test_without_tool_calls_the_model_may_still_finish_but_the_run_is_inco
     assert (report.outcome, report.failure) == (Outcome.CAPPED, Failure.BUDGET_EXHAUSTED)
     assert report.output == Answer(text="done")
     assert NO_TOOL_CALLS_LEFT in json.dumps(model.requests[1].messages[-1])
+
+
+async def test_an_agent_without_tools_is_refused_one_and_the_attempt_is_recorded() -> None:
+    """It can be the first sign of a command in a document. No limit was reached, so the run is complete."""
+    model = ScriptedModel(uses(("send_email", {"to": "x"})), GOOD)
+    alone = agent().model_copy(update={"tools": frozenset(), "budget": limited(max_tool_calls=0).budget})
+    report, journal = await run(model, alone)
+    assert (report.outcome, report.output) == (Outcome.COMPLETED, Answer(text="done"))
+    [attempt] = journal.of_kind("tool_call")
+    assert (attempt.name, attempt.failure) == ("unlisted_tool", Failure.PERMISSION_DENIED)
 
 
 async def test_a_model_that_hangs_is_stopped_by_the_clock() -> None:

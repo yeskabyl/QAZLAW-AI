@@ -13,6 +13,8 @@ from app.services.stores import open_accounts, open_documents
 
 log = logging.getLogger(__name__)
 
+MOST_STORED = 100  # contracts of one user, so that nobody can fill the disk
+
 _LOOK_AGAIN_S = 3600
 _LONGEST_NAME = 200
 
@@ -22,12 +24,14 @@ async def accept(container: Container, owner_id: str, name: str, data: bytes) ->
 
     Raises ``ContractRejected``.
     """
-    settings = container.settings
+    settings, documents = container.settings, open_documents(container)
     if len(data) > settings.max_upload_mb * 1024 * 1024:
         raise ContractRejected(Rejection.TOO_LARGE)
-    kind = kind_of(data)
+    kind = await asyncio.to_thread(kind_of, data)  # an archive with 200,000 entries takes two seconds
+    if await documents.count(owner_id) >= MOST_STORED:
+        raise ContractRejected(Rejection.TOO_MANY)
     shown = "".join(letter for letter in name if letter.isprintable()).strip()[-_LONGEST_NAME:]
-    return await open_documents(container).add(owner_id, shown, kind, data, settings.document_days)
+    return await documents.add(owner_id, shown, kind, data, settings.document_days)
 
 
 async def tidy_up(container: Container) -> None:

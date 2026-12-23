@@ -1,0 +1,34 @@
+# Invented. See README.md in the folder above.
+id: unclear-en
+print: ["{}.", "{}."]
+signed: 2026-06-08
+warnings: []
+expect:
+  blanks: ["3.1"]
+  no_such_clause: ["3.3"]
+  no_such_annex: ["1.2"]
+  no_such_article: ["6.1"]
+  ambiguous: ["2.2", "4.1"]
+text:
+  - |
+    DESIGN AGREEMENT
+    Almaty, 8 June 2026
+    {{company:Pretend Hotels}} LLP (the "Client") and Mr. {{person:Alan Example}} (the "Designer") agree as follows.
+    [# 1] Subject
+    [1.1] The Designer prepares drawings for the lobby of a hotel.
+    [1.2] The required drawings are listed in Annex 4.
+    [# 2] Time
+    [2.1] The work starts on 15 June 2026.
+    [2.2] The Designer delivers the drawings in good time.
+    [# 3] Price
+    [3.1] The price is ____________ tenge.
+    [3.2] The Client pays within 10 days after it has received the drawings.
+    [3.3] Travel expenses are paid as described in clause 7.9.
+    [# 4] Delay
+    [4.1] A penalty of 2 % is due for a delay.
+    [4.2] No penalty is due if the Client caused the delay.
+    [# 5] Rights
+    [5.1] After payment the Client may use the drawings without a limit in time.
+    [# 6] Termination
+    [6.1] The parties may end the agreement under article 1350 of the Civil Code of the Republic of Kazakhstan.
+    [6.2] Changes of this agreement must be made in writing.

@@ -16,7 +16,7 @@ from app.orchestration.labels import Doubt, Heading
 from app.schemas.base import ArticleNumber, Language, NonEmpty, Schema
 from app.schemas.claims import Claim, ClaimKind, ClaimVerification, StatementStatus, Support, is_current
 from app.schemas.contract import Clause, Confidence, FindingKind, Obligation, RiskLevel
-from app.schemas.legal import CitationProblem, Currency, Evidence, check_currency
+from app.schemas.legal import CitationProblem, Currency, Evidence, check_currency, comparable
 from app.schemas.report import (
     Report,
     ReportBasis,
@@ -107,6 +107,7 @@ class ClauseView(Schema):
 
 class BlockView(Schema):
     text: NonEmpty
+    retold: bool  # in the words of the Writer, which nobody compared with the law
     status: StatementStatus | None  # of the weakest statement behind it
     label: str | None
     sources: tuple[PositiveInt, ...]
@@ -179,7 +180,8 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
             blocks=tuple(
                 _block(block, state, basis, numbers, language)
                 for block in section.blocks
-                if not block.clause_ids or not clauses  # else the clause itself lists its articles
+                # Articles that belong to a clause are listed with that clause.
+                if section.kind is not SectionKind.SOURCES or not (block.clause_ids and clauses)
             ),
         )
         for section in report.sections
@@ -300,14 +302,24 @@ def _block(
     statuses = {basis.claims[key] for key in block.claim_ids}
     statuses |= {basis.findings[key] for key in block.finding_ids}
     status = next((item for item in _WEAKEST_FIRST if item in statuses), None)
+    retold = status is not None and not _is_a_statement(block, state)
+    names = labels.BASED_ON if retold else labels.STATUSES
     return BlockView(
         text=block.text,
+        retold=retold,
         status=status,
-        label=labels.STATUSES[status][language] if status else None,
+        label=names[status][language] if status else None,
         sources=tuple(dict.fromkeys(numbers[key] for key in used if key in numbers)),
         claim_ids=block.claim_ids,
         finding_ids=block.finding_ids,
     )
+
+
+def _is_a_statement(block: ReportBlock, state: TaskState) -> bool:
+    """The text is, word for word, one of the claims or findings that it names."""
+    texts = [state.claims[key].text for key in block.claim_ids]
+    texts += [state.findings[key].in_words for key in block.finding_ids]
+    return comparable(block.text) in map(comparable, texts)
 
 
 def _source(number: int, evidence: Evidence, as_of: date, language: Language, changed: bool) -> SourceView:
