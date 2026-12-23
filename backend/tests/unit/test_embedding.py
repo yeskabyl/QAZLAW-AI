@@ -1,7 +1,10 @@
 """Cutting articles into passages, and reading them with the model. The model itself is not needed here."""
 
 import hashlib
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -42,6 +45,28 @@ def test_passages_hold_the_whole_text_and_fit(text: str) -> None:
 def test_a_long_article_is_cut_between_its_paragraphs() -> None:
     text = "\n".join(f"{number}. {words(150)}" for number in range(1, 5))
     assert [passage[:2] for passage in split_article("", text)] == ["1.", "3."]
+
+
+def test_the_library_of_the_model_is_told_to_report_nothing_before_it_is_loaded() -> None:
+    code = """
+import os, sys
+class Look:
+    def find_spec(self, name, path, target=None):
+        if name == "onnxruntime":
+            print(os.environ.get("ORT_DISABLE_TELEMETRY"))
+sys.meta_path.insert(0, Look())
+import app.adapters.embedder
+"""
+    environment = {name: value for name, value in os.environ.items() if name != "ORT_DISABLE_TELEMETRY"}
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parents[2],
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout == "1\n"
 
 
 class FakeModel(OnnxEmbedder):
