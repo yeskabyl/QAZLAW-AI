@@ -1,25 +1,20 @@
-"""Uploaded contracts: accepting them, and deleting them when their time is up."""
+"""Uploaded contracts: accepting them, and deleting what has reached its end."""
 
 import asyncio
 import logging
 from datetime import UTC, datetime
 
 from app.core.container import Container
-from app.database.documents import PostgresDocuments, StoredDocument
+from app.database.documents import StoredDocument
 from app.documents.files import kind_of
 from app.ports import ContractRejected
 from app.schemas.contract import Rejection
-from app.security.crypto import Cipher
+from app.services.stores import open_accounts, open_documents
 
 log = logging.getLogger(__name__)
 
 _LOOK_AGAIN_S = 3600
 _LONGEST_NAME = 200
-
-
-def open_documents(container: Container) -> PostgresDocuments:
-    settings = container.settings
-    return PostgresDocuments(container.sessions, Cipher(settings.encryption_key), settings.storage_dir)
 
 
 async def accept(container: Container, owner_id: str, name: str, data: bytes) -> StoredDocument:
@@ -37,9 +32,10 @@ async def accept(container: Container, owner_id: str, name: str, data: bytes) ->
 
 async def tidy_up(container: Container) -> None:
     """Runs in the worker for as long as it lives."""
-    documents = open_documents(container)
+    documents, accounts = open_documents(container), open_accounts(container)
     while True:
         try:
+            await accounts.sweep(datetime.now(UTC))
             if count := await documents.sweep(datetime.now(UTC)):
                 log.info("documents_deleted", extra={"count": count})
         except Exception as error:  # the edge of a job: the worker goes on, and the next round tries again

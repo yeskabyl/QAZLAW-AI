@@ -5,8 +5,8 @@
 name: qazlaw-ai
 
 x-backend: &backend
-  image: qazlaw-ai-backend
-  build: ./backend
+  image: qazlaw-ai
+  build: .
   environment: &environment
     QAZLAW_ENVIRONMENT: ${QAZLAW_ENVIRONMENT:-development}
     QAZLAW_SECRETS_DIR: /run/qazlaw
@@ -18,7 +18,6 @@ x-backend: &backend
     QAZLAW_COOKIE_SECURE: ${QAZLAW_COOKIE_SECURE:-false} # http://localhost has no TLS
     QAZLAW_LAW_REFRESH_HOURS: ${QAZLAW_LAW_REFRESH_HOURS:-24}
     QAZLAW_USER_AGENT: ${QAZLAW_USER_AGENT:-legal-research-importer/0.1}
-    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   volumes: &volumes
     - secrets:/run/qazlaw:ro
     - documents:/data/documents
@@ -100,6 +99,9 @@ services:
   worker:
     <<: *backend
     command: [python, -m, app.worker]
+    environment:
+      <<: *environment
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # nobody else needs it
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }

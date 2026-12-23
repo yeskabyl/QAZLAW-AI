@@ -21,9 +21,18 @@ from app.harness.runtime import AgentRuntime
 from app.harness.session import TaskSession
 from app.harness.tools import ToolEngine
 from app.knowledge.references import named_provisions
-from app.orchestration.phrases import _REJECTED, _TEXTS, _WHY, _WORK, Phrase, say, why_rejected
+from app.orchestration.phrases import (
+    _REJECTED,
+    _TEXTS,
+    _WHY,
+    _WORK,
+    MODEL_PROVIDER,
+    Phrase,
+    say,
+    why_rejected,
+)
 from app.orchestration.reporting import _beginning, choose_text
-from app.orchestration.workflow import MODEL_PROVIDER, QUESTION, LegalWorkflow, Specialists
+from app.orchestration.workflow import QUESTION, LegalWorkflow, Specialists
 from app.ports import SearchUnavailable
 from app.schemas.approval import ApprovalDecision, ApprovalKind
 from app.schemas.base import AgentId, Language

@@ -13,6 +13,9 @@ __pycache__/
 # Node
 node_modules/
 .next/
+/web/out/
+next-env.d.ts
+*.tsbuildinfo
 
 # Local data: uploads, downloaded acts, models
 /data/

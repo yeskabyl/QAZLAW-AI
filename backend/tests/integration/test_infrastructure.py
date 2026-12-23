@@ -92,9 +92,11 @@ async def test_the_heartbeat_ends_with_the_worker(
 ) -> None:
     monkeypatch.setattr(heartbeat, "LIFETIME_S", 1)
     assert not await heartbeat.is_alive(container.redis)
-    beating = asyncio.create_task(heartbeat.beat(container.redis))
+    beating = asyncio.create_task(heartbeat.beat(container.redis, heartbeat.Pulse.WITHOUT_MODEL))
     await asyncio.sleep(0.2)
     assert await heartbeat.is_alive(container.redis)
+    assert await heartbeat.pulse(container.redis) == "without_model"
     beating.cancel()
     await asyncio.sleep(1.2)
     assert not await heartbeat.is_alive(container.redis)
+    assert await heartbeat.pulse(container.redis) == "absent"

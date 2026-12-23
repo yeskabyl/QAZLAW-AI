@@ -27,8 +27,9 @@ from app.schemas.contract import Rejection
 from app.schemas.run import Failure
 from app.schemas.state import TaskRequest, TaskStatus
 from app.services.assistant import specialists
-from app.services.documents import accept, open_documents
+from app.services.documents import accept
 from app.services.reports import Reports
+from app.services.stores import open_documents
 from tests.fakes import ScriptedModel
 from tests.integration.test_assistant import AS_OF, Office
 from tests.integration.test_law_import import FIRST

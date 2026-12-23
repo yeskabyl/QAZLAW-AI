@@ -14,6 +14,9 @@ from app.schemas.run import Failure
 _RU, _KZ, _EN = Language.RU, Language.KZ, Language.EN
 
 
+MODEL_PROVIDER = "Anthropic (Claude API)"  # as people see it before they let a text leave
+
+
 class Phrase(StrEnum):
     NOT_ADVICE = "not_advice"
     NOT_OFFICIAL = "not_official"
@@ -34,6 +37,7 @@ class Phrase(StrEnum):
     NO_MODEL_FOR_A_CONTRACT = "no_model_for_a_contract"
     REFUSED_BY_USER = "refused_by_user"
     MAY_WE_SEND = "may_we_send"
+    REVIEW = "review"
     CLAUSE = "clause"
     OTHER_DATE = "other_date"
     CHANGED = "changed"
@@ -174,6 +178,11 @@ _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
             "Clauses: {clauses}, characters: {size}. Personal data was replaced by placeholders: {hidden}. "
             "The file itself is not sent. The placeholders were set automatically, so read the text before "
             "you answer.",
+        },
+        Phrase.REVIEW: {
+            _RU: "Проверьте договор: что в нём противоречит закону, чего не хватает и какие есть риски?",
+            _KZ: "Шартты тексеріңіз: онда заңға не қайшы, не жетіспейді және қандай тәуекелдер бар?",
+            _EN: "Review the contract: what conflicts with the law, what is missing and what are the risks?",
         },
         Phrase.CLAUSE: {
             _RU: "Пункт {name}: {text}",

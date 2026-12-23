@@ -10,6 +10,7 @@ import logging
 import sys
 import traceback
 from datetime import UTC, datetime
+from types import TracebackType
 
 # Identifiers, sizes and outcomes. Anything else is replaced by a note that it was left out.
 FIELDS = frozenset(
@@ -87,3 +88,12 @@ def configure_logging(level: int = logging.INFO) -> None:
         logger.propagate = True
     for name in ("uvicorn.access", "httpx", "httpx2"):  # they print full URLs
         logging.getLogger(name).disabled = True
+    sys.excepthook = _crashed
+
+
+def _crashed(kind: type[BaseException], error: BaseException, trace: TracebackType | None) -> None:
+    """The last words of a process. Python would print the text of the error, which can quote a document."""
+    if issubclass(kind, KeyboardInterrupt):
+        sys.__excepthook__(kind, error, trace)
+    else:
+        logging.getLogger(__name__).critical("crashed", exc_info=(kind, error, trace))

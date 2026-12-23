@@ -38,13 +38,18 @@ def edition(on: date = date(2026, 9, 6), language: Language = Language.RU) -> Ed
     return EditionRef(act_id="T0000000001", language=language, edition_date=on, content_sha256="a" * 64)
 
 
-def rule(claim_id: str = "c1", quote: str = QUOTE, evidence_id: str = "e1", revision: int = 1) -> Claim:
+RULE = "The review period is at most three months."
+
+
+def rule(
+    claim_id: str = "c1", quote: str = QUOTE, evidence_id: str = "e1", revision: int = 1, text: str = RULE
+) -> Claim:
     return Claim(
         claim_id=claim_id,
         revision=revision,
         author=AgentId.LEGAL_ANALYST,
         kind=ClaimKind.LEGAL_RULE,
-        text="The review period is at most three months.",
+        text=text,
         citations=(Citation(evidence_id=evidence_id, quote=quote),),
     )
 
@@ -64,6 +69,7 @@ def verdict(
     support: Support | None = Support.SUPPORTED,
     problems: tuple[CitationProblem, ...] = (),
     conflicts_with: tuple[str, ...] = (),
+    reason: str = "test",
 ) -> ClaimVerification:
     return ClaimVerification(
         claim_id=claim.claim_id,
@@ -71,5 +77,5 @@ def verdict(
         citation_checks=tuple(CitationCheck(citation=item, problems=problems) for item in claim.citations),
         support=support,
         conflicts_with=conflicts_with,
-        reason="test",
+        reason=reason,
     )

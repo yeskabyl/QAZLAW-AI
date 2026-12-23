@@ -16,6 +16,7 @@ from pydantic import AwareDatetime, Field
 from app.schemas.base import Language, NonEmpty, Schema
 from app.schemas.claims import ClaimKind, StatementStatus, classify
 from app.schemas.contract import finding_status
+from app.schemas.legal import Evidence
 from app.schemas.state import TaskState
 
 
@@ -82,35 +83,33 @@ class ReportBasis:
     @classmethod
     def of(cls, state: TaskState) -> "ReportBasis":
         claims = classify(state.claims.values(), state.verifications)
-        articles: dict[str, frozenset[str]] = {}
-
-        def behind(claim_id: str) -> frozenset[str]:
-            if claim_id not in articles:
-                claim = state.claims[claim_id]
-                own = {
-                    state.evidence[item.evidence_id].article
-                    for item in claim.citations
-                    if item.evidence_id in state.evidence
-                }
-                articles[claim_id] = frozenset(own.union(*map(behind, claim.depends_on)))
-            return articles[claim_id]
-
-        for claim_id in state.claims:
-            behind(claim_id)
         findings = {key: finding_status(item, claims) for key, item in state.findings.items()}
         shown = [*claims.values(), *findings.values()]
         return cls(
             claims=claims,
             findings=findings,
             claims_of={key: item.claim_ids for key, item in state.findings.items()},
-            articles=articles,
+            articles={
+                key: frozenset(item.article for item in evidence_of([key], state)) for key in state.claims
+            },
             has_doubts=StatementStatus.UNCONFIRMED in shown
             or any(claim.kind is ClaimKind.MISSING_INFORMATION for claim in state.claims.values())
             or any(issue.open_points for issue in state.issues.values()),
         )
 
 
-_LINK = re.compile(r"\w+://|\bwww\.", re.IGNORECASE)
+def evidence_of(claim_ids: Iterable[str], state: TaskState) -> list[Evidence]:
+    """The articles that these claims rest on, directly or through other claims."""
+    waiting, seen = list(claim_ids), dict[str, None]()
+    for claim_id in waiting:
+        if claim_id not in seen:
+            seen[claim_id] = None
+            waiting += state.claims[claim_id].depends_on
+    cited = dict.fromkeys(item.evidence_id for key in seen for item in state.claims[key].citations)
+    return [state.evidence[key] for key in cited if key in state.evidence]
+
+
+_LINK = re.compile(r"(?:\w+://|\bwww\.)\S*", re.IGNORECASE)
 _NUMBER = r"\d+(?:-\d+)*"
 _LIST = rf"{_NUMBER}(?:\s*(?:,|и|или|по|және|мен|немесе|and|or|to|–|—)\s*{_NUMBER})*"
 _MENTIONS = (
@@ -128,6 +127,19 @@ def mentions(text: str) -> list[tuple[int, int, tuple[str, ...]]]:
 
 def mentioned_articles(text: str) -> frozenset[str]:
     return frozenset(number for _, _, numbers in mentions(text) for number in numbers)
+
+
+def unbacked(text: str, articles: Iterable[str], read: Iterable[str]) -> frozenset[str]:
+    """What a text names although its author cannot have it from the sources: articles and links.
+
+    ``articles``: the numbers of the cited articles. ``read``: the texts behind it. The law and a contract
+    name other articles themselves, so a text may repeat those.
+    """
+    sources = tuple(read)
+    known = mentioned_articles("\n".join(sources)).union(articles)
+    links = {link.rstrip(".,;:!?)»\"'") for link in _LINK.findall(text)}
+    links = {link for link in links if not any(link in source for source in sources)}
+    return (mentioned_articles(text) - known) | links
 
 
 def report_problems(sections: Sequence[ReportSection], basis: ReportBasis) -> list[str]:

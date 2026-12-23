@@ -46,7 +46,7 @@ def test_a_complete_configuration_loads_and_hides_its_secrets(monkeypatch: pytes
     settings = load_settings()
     assert settings.anthropic_api_key is None
     assert settings.database_url.render_as_string(hide_password=False).startswith(
-        "postgresql+asyncpg://qazlaw:p%40ss%2Fword@localhost:5433/"
+        "postgresql+asyncpg://qazlaw:p%40ss%2Fword@127.0.0.1:5433/"
     )
     assert "p@ss" not in repr(settings) and KEY not in repr(settings)
 

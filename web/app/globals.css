@@ -1,0 +1,237 @@
+@import "tailwindcss";
+
+/*
+ * Two voices: the words of a law or a contract are set in a serif, everything that the platform says in a
+ * sans. Two hands: what was checked is written in the blue of a seal, what was not in pencil.
+ */
+@theme {
+  --color-*: initial;
+  --color-desk: #e8edf5;
+  --color-sheet: #ffffff;
+  --color-ink: #17204d;
+  --color-pencil: #55607a;
+  --color-seal: #2b46c8;
+  --color-crayon: #b5193b;
+  --color-marker: #ffe476;
+  --color-rule: #c6cfe0;
+
+  --font-*: initial;
+  --font-sans: "Golos Text Variable", system-ui, sans-serif;
+  --font-serif: "PT Serif", Georgia, serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-desk);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    scroll-padding-top: 1.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-seal);
+    outline-offset: 2px;
+  }
+
+  /* The question is written on the whole sheet, so the sheet shows the focus. */
+  textarea:focus-visible {
+    outline: none;
+  }
+
+  .sheet:has(> textarea:focus-visible) {
+    outline: 3px solid var(--color-seal);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  select,
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  ::placeholder {
+    color: var(--color-pencil);
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .sheet {
+    background: var(--color-sheet);
+    border-radius: 3px;
+    box-shadow: 0 1px 0 var(--color-rule);
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.5rem 1.1rem;
+    border-radius: 3px;
+    background: var(--color-seal);
+    color: var(--color-sheet);
+    font-weight: 600;
+    text-align: left;
+  }
+
+  .button:disabled {
+    background: var(--color-pencil);
+  }
+
+  .button:hover:not(:disabled) {
+    background: var(--color-ink);
+  }
+
+  .button-quiet {
+    background: none;
+    color: var(--color-seal);
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+
+  .button-quiet:hover:not(:disabled) {
+    background: none;
+    color: var(--color-ink);
+  }
+
+  /* An action or a link inside a line of text. */
+  .link {
+    color: var(--color-seal);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+
+  .link:hover {
+    color: var(--color-ink);
+    text-decoration-thickness: 2px;
+  }
+
+  /* A choice that is part of a sentence. */
+  .choice {
+    box-sizing: border-box;
+    height: 2rem;
+    padding: 0 0.15rem;
+    background: none;
+    border-bottom: 2px solid var(--color-seal);
+    color: var(--color-seal);
+    font: inherit;
+    font-weight: 600;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--color-sheet);
+    border: 1.5px solid var(--color-pencil);
+    border-radius: 3px;
+    font: inherit;
+  }
+
+  /* The exact words of somebody else. */
+  .verbatim {
+    font-family: var(--font-serif);
+    line-height: 1.6;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+  }
+
+  mark {
+    background: var(--color-marker);
+    print-color-adjust: exact;
+    color: inherit;
+    padding: 0.1em 0;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  /* A statement with its evidence in the margin beside it. */
+  .glossed {
+    display: grid;
+    gap: 0.75rem 2.5rem;
+  }
+
+  @media (min-width: 62rem) {
+    .glossed {
+      grid-template-columns: minmax(0, 40rem) minmax(16rem, 1fr);
+    }
+  }
+
+  .stamp {
+    animation: stamp 200ms ease-out;
+  }
+
+  .writing::after {
+    content: "";
+    display: block;
+    height: 2px;
+    background: var(--color-seal);
+    transform-origin: left;
+    animation: writing 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+@keyframes writing {
+  from {
+    transform: scaleX(0);
+  }
+  70%,
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp,
+  .writing::after {
+    animation: none;
+  }
+}
+
+dialog {
+  margin: 0 0 0 auto;
+  width: min(44rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: var(--color-sheet);
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(23 32 77 / 0.45);
+}
+
+@media print {
+  html {
+    background: none;
+    font-size: 10pt;
+  }
+
+  .no-print {
+    display: none;
+  }
+
+  .sheet {
+    box-shadow: none;
+  }
+}

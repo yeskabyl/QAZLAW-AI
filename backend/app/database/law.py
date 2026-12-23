@@ -6,7 +6,8 @@ from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import insert, select, text, update
+from pydantic import AwareDatetime, HttpUrl
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as insert_or_skip
 
@@ -15,10 +16,24 @@ from app.database.models import LawArticle, LawEdition, LawEditionArticle, LawIm
 from app.database.tasks import transaction
 from app.knowledge.act import ParsedArticle
 from app.knowledge.library import ImportResult, NewEdition, Passage, StoredEdition, article_id
-from app.schemas.base import Language
+from app.schemas.base import ActId, Language, NonEmpty, Schema
 from app.schemas.legal import ActStatus, Notice
 
 _IMPORT_LOCK = 7_154_001  # any fixed number; two imports at once would do the same work twice
+
+
+class NewestEdition(Schema):
+    """An act on the page that shows what we cover."""
+
+    act_id: ActId
+    title: NonEmpty
+    act_type: str
+    act_number: str | None
+    adoption_date: date | None
+    edition_date: date
+    source_url: HttpUrl
+    status: ActStatus
+    status_checked_at: AwareDatetime
 
 
 class PostgresLibrary:
@@ -207,6 +222,27 @@ class PostgresLibrary:
                     warnings=list(result.warnings),
                 )
             )
+
+    async def newest(self, language: Language) -> Sequence[NewestEdition]:
+        """The current edition of every act, by title."""
+        query = (
+            select(LawEdition)
+            .ext(distinct_on(LawEdition.act_id))
+            .where(LawEdition.active, LawEdition.language == language)
+            .order_by(LawEdition.act_id, LawEdition.edition_date.desc())
+        )
+        async with transaction(self._sessions) as session:
+            rows = await session.scalars(query)
+            found = [NewestEdition.model_validate(row, from_attributes=True) for row in rows]
+        return sorted(found, key=lambda item: item.title)
+
+    async def last_check(self) -> datetime | None:
+        """The oldest of the last checks of the acts: at least so fresh is everything."""
+        newest = select(func.max(LawEdition.status_checked_at)).where(LawEdition.active)
+        per_text = newest.group_by(LawEdition.act_id, LawEdition.language).subquery()
+        async with transaction(self._sessions) as session:
+            checked: datetime | None = await session.scalar(select(func.min(per_text.c[0])))
+        return checked
 
     async def last_reports(self) -> Sequence[LawImport]:
         """The newest report line of every act and language."""

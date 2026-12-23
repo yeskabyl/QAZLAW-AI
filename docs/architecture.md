@@ -1,6 +1,6 @@
 # Architecture
 
-**Status, 23 December 2026.** Phases 1 to 3 of the [roadmap](roadmap.md) are built and tested: the infrastructure, the agent harness, and the nine agents with their skills. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
+**Status, 23 December 2026.** Phases 1 to 8 of the [roadmap](roadmap.md) are built and tested: from the infrastructure and the agent harness to the review of contracts and the web page. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
 
 ## 1. The main idea
 
@@ -38,7 +38,7 @@ flowchart LR
   importer --> pg
 ```
 
-- **API** handles sign-in, uploads, tasks and live progress. It never calls a model, so a slow model cannot block it.
+- **API** handles sign-in, uploads, tasks and live progress, and serves the web page. It never calls a model, so a slow model cannot block it. It does not even have the key: it learns from the worker's heartbeat whether a model is connected.
 - **Worker** runs the harness and the agents. Several workers can run side by side.
 - **Importer** checks the source on a schedule and stores new editions.
 - **PostgreSQL** is the only permanent store and also the queue: a worker takes a task by writing a time-limited lease into its row. If the worker dies, the lease runs out and another one continues.
@@ -57,6 +57,7 @@ The stack is the one you specified: Python 3.12, FastAPI, Pydantic, SQLAlchemy a
 5. The Fact Checker tests every claim. Failed claims go back to their author with the reason, at most twice.
 6. The Legal Writer arranges the surviving claims into a report.
 7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, mentions an article that no claim cites, or contains a link. The Writer gets the reasons and can correct its text, up to three times in all. After that, code lists the checked claims as they are, and the same gate looks at every line of that list.
+8. The reader also sees words of the other agents, for example the explanation of a risk. When the report is opened, code replaces each of these texts with a notice if it names an article or a link that is neither cited nor printed in the law or the clause behind it.
 
 **When something fails, the user still gets something honest:**
 
@@ -227,17 +228,17 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 
 ## 10. Security
 
-| Threat | Protection | How we will test it |
+| Threat | Protection | How it is tested |
 |---|---|---|
-| Hidden instructions in a contract or web page | Untrusted text never enters the system instructions. Agents that read it have only reading tools. Every clause needs a result | A set of contracts with injected instructions |
-| Invented citation | Checked by code against retrieved evidence | Real citations altered on purpose; all must be caught |
+| Hidden instructions in a contract or web page | Untrusted text never enters the system instructions. Agents that read it have only reading tools. Every clause needs a result | Phase 9: a set of contracts with injected instructions |
+| Invented citation | Checked by code against retrieved evidence | Real citations altered on purpose; all are caught (`python -m app.evaluation citations`) |
 | Contract text reaching others | Approval for each exact text; masking of ID and business numbers, bank accounts, phones, emails and names | Synthetic contracts with known personal data |
-| Contract text in logs | Content by reference only | A unique marker in a contract must never appear in any log |
+| Contract text in logs | Content by reference only | A unique marker in a contract is searched for in all logs, tables and files |
 | Harmful file | Type checked by content, limits on size, pages and unpacked size, parsing in a separate limited process, encrypted storage under random names, deletion after 30 days | A set of broken and hostile files |
-| Access to another user's documents | Every query is limited to the owner; other people's documents look like they do not exist | Tests with two users on every endpoint |
-| Stolen session or forged request | Cookies that scripts cannot read, same-site rules, a request token, strong password hashing | Automated tests and a security review in Phase 9 |
-| Flooding and cost | Limits per user, per task and per day | Load tests |
-| Unsafe content in a report | Links only from our database, no raw HTML | Report tests |
+| Access to another user's documents | Every query is limited to the owner; other people's documents look like they do not exist | Two users on every endpoint. A test fails if a new endpoint was not tried by a stranger |
+| Stolen session or forged request | Cookies that scripts cannot read, same-site rules, a request token, strong password hashing | Each rule was broken once on purpose, and a test noticed it. Phase 9 adds a review |
+| Flooding and cost | Limits per user, per task and per day | Tests of each limit, with and without Redis. No load test yet |
+| Unsafe or invented content in a report | Links and article numbers only from our database, for the words of every agent; no raw HTML | Each field that a model can fill was tried with an invented article and with a link |
 
 **Masking is not perfect.** It finds everything with a fixed form reliably (numbers, accounts, phones, emails), names and addresses less so. On sentences that the rules had never seen it found 16 of 23 names, most of them rare on purpose, and 2 of 4 addresses. The rules were extended after that, so today's higher numbers say less. That is why the user reads the exact text before it is sent.
 
@@ -247,21 +248,31 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 
 ## 11. API and interface
 
+All paths below start with `/api/v1`. In development the complete description is at `/api/docs`.
+
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/v1/chat` | Ask a question; returns a task |
-| `POST /api/v1/documents/upload` | Upload a contract |
-| `GET /api/v1/documents/{id}` · `DELETE` | See or delete it |
-| `POST /api/v1/documents/{id}/analyze` | Start a review; returns a task |
-| `GET /api/v1/tasks/{id}` | Status, active agent, verification status |
-| `GET /api/v1/tasks/{id}/events` | Live progress (SSE); reconnecting continues from the last event |
-| `GET /api/v1/tasks/{id}/trace` | Full execution trace |
-| `POST /api/v1/tasks/{id}/cancel` | Stop a task |
-| `POST /api/v1/approvals/{id}` | Approve or refuse |
-| `GET /api/v1/reports/{id}` | Final report |
-| `POST /api/v1/auth/login` · `logout` | Session |
+| `POST auth/login` · `POST auth/logout` · `GET auth/me` | Session |
+| `POST chat` | Ask a question; returns a task |
+| `POST documents/upload` · `GET documents` · `GET`, `DELETE documents/{id}` | Contracts |
+| `POST documents/{id}/analyze` | Start a review; returns a task |
+| `GET tasks` · `GET`, `DELETE tasks/{id}` | Status, active agents, steps, sources, how many statements passed the check |
+| `GET tasks/{id}/events` | The same as live events (SSE) |
+| `GET tasks/{id}/trace` · `GET tasks/{id}/contents/{ref}` | Every agent run, model call and tool call, and what went in and out |
+| `POST tasks/{id}/cancel` | Stop a task |
+| `GET`, `POST approvals/{id}` | The exact text that would be sent; approve or refuse |
+| `GET reports/{id}` · `GET reports/{id}/markdown` | Final report |
+| `GET status` · `GET laws` | Whether the agents can work, how fresh our copy of the law is, which acts it covers |
 
-The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and English. It shows the task status, active agent, agent history, sources, label and reason for each claim, and the report. The events that drive the live view are the same records as the trace.
+- **Sessions.** The browser holds a random secret in a cookie that scripts cannot read and that other sites cannot use. The database stores only its hash. A request that changes something also needs a token that only our page knows. A new password, a disabled account or signing out ends a session at once, on the server.
+- **Accounts** are created on the command line by whoever runs the platform. There is no open registration, because every user can spend money on the model.
+- **Limits.** Ten attempts to sign in per account in 15 minutes; per user 600 requests a minute, 30 tasks and 30 uploads an hour, five open tasks, and an amount of tokens per day. Redis counts them. While it is down, each process counts for itself.
+- **Live progress.** Each event carries the whole task as it is now, not only the change. So after a lost connection the browser only has to connect again. The view is built from the same events as everything else about the task.
+- **Errors** have one form and a fixed set of codes. The page translates the codes and does not compile while one has no text.
+
+**The page** (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and English. It is exported as plain files, and the API serves them, so there is one address, one cookie and no server that runs JavaScript. Its security policy allows scripts and data only from that address; its own small inline scripts are allowed one by one through their hashes. The types of the API are generated (`python -m scripts.api_types`), and a test fails when they are out of date.
+
+What it shows: who works on the task and for how long, the articles found so far, how many statements passed the check, the text to approve, the report, and the complete record. In a report the evidence stands beside each statement: the article, the quote and, if something is not confirmed, the reason. A click opens the whole article with the quote marked. What the author of the report left out has its own section. So neither a careless model nor one that was tricked can hide a risk: only what the check rejected stays in the record alone.
 
 ## 12. Evaluation
 
@@ -297,14 +308,17 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | bge-m3 on our own CPU | Measured best for Kazakh, and embedding sends no text to anyone | A hosted model, if speed becomes a problem |
 | Claude Opus 5.6 for every model agent at first | Quality first; one model makes problems easier to find | Cheaper models per agent, after measuring. Opus 5.5 if the 30-day retention is not acceptable |
 | Direct Messages API | The harness must control every call and approval | Managed Agents would replace the harness |
+| The page is a set of files that the API serves | One address, so no rules for other origins, and one process less to run and to protect | A server for Next.js, if pages must be found by search engines or be ready before scripts run |
+| Own sessions in PostgreSQL | They can be ended at once. A signed token stays valid until it runs out | Sign-in through a company's own directory (OpenID Connect), if a company uses the platform |
 | The queue is a lease on the task's row in PostgreSQL | One transaction stores a task and queues it, so none can get lost between two systems, and Redis may fail | The first plan was SAQ, a job queue on Redis. It could drop a job that was just being picked up. Reconsider a separate queue at hundreds of tasks per second |
 
 ## 14. Repository layout
 
-This follows your suggested structure, with three changes:
+This follows your suggested structure, with these changes:
 
 - `app/ports.py` holds the interfaces to the outside world, so the core never imports a database or an HTTP client.
 - `app/evaluation` holds the measurements, started with `python -m app.evaluation`. The data is outside the application, in `datasets/evaluation/`.
+- `web/` holds the page. `backend/scripts` holds tools for developers that are not part of the image.
 - `app/harness` contains the runtime and tool engine; `app/orchestration` contains planning, rework and the final gate. Folders appear when a phase fills them.
 
 ## 15. Known limits

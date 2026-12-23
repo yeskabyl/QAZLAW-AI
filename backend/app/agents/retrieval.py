@@ -6,6 +6,7 @@ edition for the date of the request, and its number, link and dates come from th
 
 from app.harness.contracts import AgentSpec, RetrievalQuery, RunResult
 from app.harness.session import TaskSession
+from app.harness.trace import OpenSpan
 from app.ports import LawIndex
 from app.schemas.base import AgentId, NonEmpty, Schema
 from app.schemas.legal import SearchHit
@@ -35,11 +36,13 @@ class RetrievalAgent:
         self._law = law
 
     async def find(
-        self, session: TaskSession, sender: AgentId, query: RetrievalQuery
+        self, session: TaskSession, sender: AgentId, query: RetrievalQuery, caller: OpenSpan | None = None
     ) -> tuple[SearchHit, ...]:
         """Answer one query and record what was found. A query with an article number is an exact lookup."""
         question = await session.send(sender, AgentId.RETRIEVAL, query)
-        async with session.tracer.span("agent_run", AgentId.RETRIEVAL.value, agent=AgentId.RETRIEVAL):
+        async with session.tracer.span(
+            "agent_run", AgentId.RETRIEVAL.value, agent=AgentId.RETRIEVAL, parent=caller
+        ):
             hits = await self._look_up(query) if query.article else tuple(await self._law.search(query))
             new = tuple(
                 hit.evidence for hit in hits if hit.evidence.evidence_id not in session.state.evidence

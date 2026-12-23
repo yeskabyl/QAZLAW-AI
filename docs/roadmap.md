@@ -95,9 +95,9 @@ Done when:
 
 Done when:
 
-- [ ] a user can ask, upload, approve, watch progress, open sources and read the report in three languages;
-- [ ] live progress survives a lost connection;
-- [ ] one user cannot reach another user's data through any endpoint.
+- [x] a user can ask, upload, approve, watch progress, open sources and read the report in three languages;
+- [x] live progress survives a lost connection;
+- [x] one user cannot reach another user's data through any endpoint.
 
 ### Phase 9: Evaluation and security
 

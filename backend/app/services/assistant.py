@@ -12,9 +12,7 @@ from app.agents.registry import load_configuration
 from app.agents.retrieval import RetrievalAgent
 from app.core.container import Container
 from app.core.signals import WORK, Signals
-from app.database.journal import PostgresJournal
 from app.database.law_index import PostgresLawIndex
-from app.database.tasks import PostgresTasks
 from app.documents.parser import DocumentParser
 from app.harness.model import ModelClient
 from app.harness.runtime import AgentRuntime
@@ -22,8 +20,7 @@ from app.harness.supervisor import Supervisor, Workflow
 from app.harness.tools import ToolEngine
 from app.orchestration.workflow import LegalWorkflow, Specialists
 from app.ports import LawIndex, StoreUnavailable
-from app.security.crypto import Cipher
-from app.services.documents import open_documents
+from app.services.stores import open_documents, open_journal, open_tasks
 from app.tools.law import law_tools
 
 log = logging.getLogger(__name__)
@@ -35,10 +32,6 @@ _AFTER_AN_ERROR_S = 5.0
 def open_law_index(container: Container) -> PostgresLawIndex:
     folder = container.settings.embedding_dir
     return PostgresLawIndex(container.sessions, lambda: shared_embedder(folder))
-
-
-def open_journal(container: Container) -> PostgresJournal:
-    return PostgresJournal(container.sessions, Cipher(container.settings.encryption_key))
 
 
 def specialists(law: LawIndex, model: ModelClient, model_name: str) -> Specialists:
@@ -66,8 +59,7 @@ async def open_workflow(container: Container) -> AsyncIterator[LegalWorkflow]:
 
 async def take_tasks(container: Container, workflow: Workflow) -> None:
     """Runs until it is cancelled. A task in progress is then handed back to the queue."""
-    signals = Signals(container.redis)
-    tasks = PostgresTasks(container.sessions, signals)
+    signals, tasks = Signals(container.redis), open_tasks(container)
     supervisor = Supervisor(tasks, tasks, open_journal(container), workflow, worker_id=str(uuid4()))
     async with signals.listen(WORK) as listener:
         while True:

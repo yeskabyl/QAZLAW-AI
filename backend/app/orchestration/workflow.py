@@ -21,7 +21,7 @@ from app.harness.session import TaskSession
 from app.harness.steps import StepResult, StepWork, run_step, run_steps
 from app.knowledge.references import named_provisions
 from app.orchestration.contracts import PLACEHOLDER, as_sent
-from app.orchestration.phrases import Phrase, say, why_rejected
+from app.orchestration.phrases import MODEL_PROVIDER, Phrase, say, why_rejected
 from app.orchestration.reporting import (
     Draft,
     Found,
@@ -73,7 +73,6 @@ READING = PlanStep(
     agent=AgentId.CONTRACT_REVIEWER,
     objective="Read the file, split it into clauses and hide personal data.",
 )
-MODEL_PROVIDER = "Anthropic (Claude API)"
 _FOUND_WITHOUT_ANALYSIS = 6
 _FOUND_FOR_A_CLAUSE = 2
 _SEARCHED_CHARS = 1_500  # of a clause
