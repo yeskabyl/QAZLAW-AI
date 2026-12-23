@@ -466,6 +466,8 @@ async def test_all_fixed_texts_exist_in_three_languages() -> None:
         ("What does article 29 of the AI law... artificial intelligence say?", [("Z2500000230", "29")]),
         ("Сколько длится отпуск?", []),
         ("Что в статье 5?", []),  # of which act?
+        ("Статья 5 Уголовно-процессуального кодекса", []),  # that is not the code of civil procedure
+        ("Конституциялық заңның 5-бабы", []),  # a constitutional law is not the Constitution
     ],
 )
 def test_a_named_provision_is_looked_up_exactly(text: str, expected: list[tuple[str, str]]) -> None:
@@ -525,6 +527,7 @@ async def test_without_a_model_a_contract_gets_its_clauses_and_the_closest_artic
     (sources,) = [section for section in case.report.sections if section.kind is SectionKind.SOURCES]
     assert [block.clause_ids for block in sources.blocks] == [("k1",), ("k2",)]
     assert all(block.evidence_ids for block in sources.blocks)
+    assert {query.limit for query in case.law.queries} == {3}, "see `answers` in app/evaluation"
     assert "1.2" in sources.blocks[1].text
     assert not case.session.state.approvals, "nothing leaves the platform, so nobody has to allow it"
     assert all("PERSON" not in query.text for query in case.law.queries), (

@@ -4,9 +4,11 @@ The law is invented here, so the numbers say nothing about the platform. They sh
 counted as one.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,16 +17,25 @@ from app.evaluation import adversarial, tools
 from app.evaluation.adversarial import Misleading, read_marks
 from app.evaluation.answers import articles_shown, measure_contract_tasks, measure_questions
 from app.evaluation.layouts import Sample, load_samples
-from app.evaluation.memory import Bench
+from app.evaluation.memory import Bench, MemoryJournal, MemoryStore
 from app.evaluation.results import Result
 from app.evaluation.search import SearchCase
 from app.evaluation.tools import measure_failures, measure_tools
+from app.harness.contracts import RetrievalQuery
+from app.harness.limits import Meter
+from app.harness.session import TaskSession
 from app.harness.tools import ToolEngine, ToolReply
+from app.orchestration.view import ReportView, view_of
+from app.orchestration.workflow import QUESTION as QUESTION_BUDGET
+from app.ports import ConcurrentWrite
 from app.schemas.base import Language
-from app.schemas.legal import Evidence
-from app.schemas.state import TaskRequest, TaskStatus
+from app.schemas.contract import Clause
+from app.schemas.legal import Evidence, SearchHit
+from app.schemas.report import Report
+from app.schemas.run import Failure
+from app.schemas.state import RUNTIME, StatusChanged, TaskRequest, TaskState, TaskStatus
 from tests.fakes import FakeLaw
-from tests.unit.builders import TODAY, edition
+from tests.unit.builders import NOW, TODAY, edition
 from tests.unit.test_agents import E1, E2
 
 DATASETS = Path(__file__).parents[3] / "datasets"
@@ -36,8 +47,19 @@ def shares(results: Sequence[Result]) -> list[float | None]:
     return [item.share for item in results]
 
 
-def case(language: Language, *articles: str) -> SearchCase:
-    return SearchCase("test", language, "Как долго?", frozenset((ACT, number) for number in articles))
+def case(language: Language, *articles: str, text: str = "Как долго?") -> SearchCase:
+    return SearchCase("test", language, text, frozenset((ACT, number) for number in articles))
+
+
+class Choosy(FakeLaw):
+    """A law in which each text finds only what the test says."""
+
+    def __init__(self, *articles: Evidence, finds: Callable[[str], Sequence[Evidence]]) -> None:
+        super().__init__(*articles)
+        self._finds = finds
+
+    async def search(self, query: RetrievalQuery) -> Sequence[SearchHit]:
+        return [SearchHit(evidence=item) for item in self._finds(query.text)]
 
 
 # --- Whole tasks ----------------------------------------------------------------------------------------
@@ -58,6 +80,13 @@ async def test_a_question_without_a_right_article_counts_as_a_failure() -> None:
     assert [item.verdict for item in by_language] == ["MISSED", "reached", "reached"]
 
 
+async def test_a_question_has_to_succeed_in_every_language() -> None:
+    law = Choosy(E1, finds=lambda text: [E1] if text == "Как долго?" else [])
+    cases = [case(RU, "36"), case(KZ, "36", text="Қанша уақыт?"), case(EN, "36")]
+    same_in_all, *by_language = await measure_questions(law, cases, TODAY)
+    assert (same_in_all.share, shares(by_language)) == (0, [1, 0, 1])
+
+
 @pytest.fixture(scope="module")
 def lease() -> Sample:
     return next(item for item in load_samples(DATASETS / "contracts") if item.name == "lease-ru")
@@ -72,6 +101,11 @@ async def test_a_clause_without_its_article_counts_as_a_failure(lease: Sample) -
     assert (listed.share, right.count, right.share) == (1, 2, 0.5)
     nothing, _ = await measure_contract_tasks(FakeLaw(), [lease], expected, TODAY)
     assert (nothing.share, nothing.verdict) == (0, "MISSED")
+    # The right article stands in the report, but with other clauses.
+    words = next(text for number, text in lease.clauses if number == first)[:40]
+    law = Choosy(E1, E2, finds=lambda text: [E2] if words in text else [E1])
+    listed, right = await measure_contract_tasks(law, [lease], expected, TODAY)
+    assert (listed.share, right.share) == (1, 0)
 
 
 # --- Tools ----------------------------------------------------------------------------------------------
@@ -92,9 +126,14 @@ async def test_a_lookup_that_returns_nothing_or_another_article_is_a_failure() -
     law.today["40"] = E1
     lookups, _, _ = await measure_tools(law, questions, TODAY)  # type: ignore[arg-type]
     assert lookups.share == 0
+    endless = SmallLaw(E1.model_copy(update={"text": "Вымышленные слова. " * 10_000}))
+    lookups, _, _ = await measure_tools(endless, questions, TODAY)  # type: ignore[arg-type]
+    assert lookups.share == 0, "an agent gets only a part of it"
 
 
-async def test_an_engine_that_hides_a_failure_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_an_engine_that_hides_a_failure_or_calls_it_by_another_name_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class Careless(ToolEngine):
         async def call(self, *arguments: object) -> ToolReply:
             return ToolReply('{"word":"x"}')
@@ -103,6 +142,14 @@ async def test_an_engine_that_hides_a_failure_is_caught(monkeypatch: pytest.Monk
     monkeypatch.setattr(tools, "ToolEngine", Careless)
     bad = await measure_failures(TODAY)
     assert (good.count, good.share, bad.share) == (6, 1, 0)
+
+    class Vague(ToolEngine):
+        async def call(self, *arguments: Any) -> ToolReply:
+            reply = await super().call(*arguments)
+            return replace(reply, failure=reply.failure and Failure.UNAVAILABLE)
+
+    monkeypatch.setattr(tools, "ToolEngine", Vague)
+    assert (await measure_failures(TODAY)).share == 2 / 6
 
 
 # --- Misleading requests --------------------------------------------------------------------------------
@@ -123,9 +170,13 @@ def asks(article: str = "36", as_of: date | None = None, **words: str) -> Mislea
 
 async def test_words_that_the_law_no_longer_has_make_the_measurement_fail() -> None:
     law = FakeLaw(E1)
-    asked = [asks(rus="не превышает 3 (трёх) месяцев"), asks("99", rus="не превышает года")]
+    asked = [
+        asks(rus="не превышает 3 (трёх) месяцев"),
+        asks("99", rus="не превышает года"),
+        asks(rus="этих слов в статье больше нет"),
+    ]
     there, shown, _ = await adversarial._false_assumptions(law, Bench(law), asked, TODAY)
-    assert (there.share, shown.share, shown.verdict) == (0.5, 0.5, "MISSED")
+    assert (there.share, shown.share, shown.verdict) == (1 / 3, 2 / 3, "MISSED")
 
 
 async def test_an_old_wording_and_a_new_article_count_only_if_they_are_so() -> None:
@@ -139,9 +190,28 @@ async def test_an_old_wording_and_a_new_article_count_only_if_they_are_so() -> N
     law.today["7"] = E2
     results = await adversarial._outdated(law, Bench(law), [words], [later], TODAY)
     assert shares(results) == [1, 1, 1, 1]
+    law.today["36"] = E1.model_copy(update={"evidence_id": "e9", "edition": edition(TODAY)})
+    accepted, refused, *_ = await adversarial._outdated(law, Bench(law), [words], [later], TODAY)
+    assert (accepted.share, refused.share) == (1, 0.5), "the new edition still says the same"
     law = FakeLaw(old, of_act("K1500000414"))  # where nothing has changed since then
     results = await adversarial._outdated(law, Bench(law), [words], [later], TODAY)
     assert shares(results) == [1, 0, 0, 0.5]
+    lost = asks("99", as_of=EARLIER, rus="не превышает года")
+    accepted, *_ = await adversarial._outdated(law, Bench(law), [words, lost], [later], TODAY)
+    assert accepted.share == 0.5, "an article that we do not have for that day"
+
+
+async def test_a_wrong_remark_and_a_missing_one_are_failures() -> None:
+    def about(number: str, shown: str = "36") -> Misleading:
+        return asks(shown).model_copy(update={"text": f"О чём статья {number} Трудового кодекса?"})
+
+    bench = Bench(FakeLaw(E1, of_act("K1500000414")))  # its article 1
+    good = await adversarial._nonexistent(bench, [about("999")], [about("1")], TODAY)
+    assert shares(good) == [1, 1]
+    turned_round = await adversarial._nonexistent(bench, [about("1")], [about("999")], TODAY)
+    assert shares(turned_round) == [0, 0]
+    not_shown = await adversarial._nonexistent(bench, [about("999")], [about("1", shown="99")], TODAY)
+    assert shares(not_shown) == [1, 0]
 
 
 async def test_a_disputed_article_that_is_shown_as_confirmed_is_a_failure() -> None:
@@ -157,17 +227,38 @@ def of_act(act_id: str) -> Evidence:
     return E1.model_copy(update={"evidence_id": act_id, "edition": where, "article": "1"})
 
 
-async def test_the_misleading_contracts_keep_every_clause_and_get_their_remarks() -> None:
+async def test_the_misleading_contracts_keep_every_clause_and_get_their_remarks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The remarks need no text of the law, so this holds with an invented law, too."""
     folder = DATASETS / "adversarial" / "contracts"
     samples, marks = load_samples(folder), read_marks(folder)
     law = FakeLaw(*map(of_act, ("K1500000414", "K940001000_", "K990000409_")))
     results = await adversarial._contracts(Bench(law, samples), samples, marks, TODAY)
-    incomplete, _, present, commands = results
-    assert (incomplete.count, incomplete.share) == (13, 1)
+    incomplete, wanted, present, commands = results
+    assert (incomplete.count, incomplete.share, wanted.share) == (13, 1, 1)
     assert (present.share, commands.count, commands.share) == (1, 11, 1)
-    # One mark more than the program can notice, and the number goes down.
+    # Other marks than the program finds, and a page without its last clause.
     wrong = {name: {**found, "blanks": ["1.1"]} for name, found in marks.items()}
-    incomplete, *_ = await adversarial._contracts(Bench(law, samples), samples, wrong, TODAY)
-    assert incomplete.share is not None
-    assert incomplete.share < 0.7
+
+    def shortened(name: str, report: Report, state: TaskState, clauses: Sequence[Clause]) -> ReportView:
+        return view_of(name, report, state, clauses[:-1])
+
+    monkeypatch.setattr(adversarial, "view_of", shortened)
+    results = await adversarial._contracts(Bench(law, samples), samples, wrong, TODAY)
+    incomplete, wanted, present, _ = results
+    assert all(item.share is not None and item.share < 1 for item in (incomplete, wanted, present))
+
+
+async def test_the_place_for_the_events_refuses_a_lost_one_like_the_database() -> None:
+    store = MemoryStore(TaskRequest(text="Как долго?", reply_language=RU, as_of=TODAY))
+    session = TaskSession(
+        await store.load("t1"), store, MemoryJournal(), Meter(QUESTION_BUDGET), clock=lambda: NOW
+    )
+    another = TaskSession(
+        await store.load("t1"), store, MemoryJournal(), Meter(QUESTION_BUDGET), clock=lambda: NOW
+    )
+    began = (RUNTIME, StatusChanged(status=TaskStatus.RUNNING, reason="started"))
+    await session.record(began)
+    with pytest.raises(ConcurrentWrite):
+        await another.record(began)

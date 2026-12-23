@@ -37,11 +37,20 @@ from app.harness.model import ModelCallFailed, ModelClient
 from app.harness.runtime import AgentRuntime
 from app.harness.tools import ToolEngine
 from app.orchestration.workflow import Specialists
-from app.schemas.base import Language
+from app.schemas.base import AgentId, Language
 from app.schemas.claims import Support
-from app.schemas.contract import Confidence, FindingKind, RiskAssessment, RiskLevel
+from app.schemas.contract import (
+    Clause,
+    Confidence,
+    Finding,
+    FindingKind,
+    ParsedContract,
+    RiskAssessment,
+    RiskLevel,
+)
 from app.schemas.plan import TaskType
 from app.schemas.run import Budget, Failure, Usage
+from app.schemas.state import TaskRequest, TaskState
 from app.tools.law import law_tools
 from tests.fakes import FakeLaw, ScriptedModel, says
 from tests.obedient import Obedient
@@ -196,8 +205,8 @@ async def test_the_plan_that_code_uses_after_a_failure_is_not_a_success() -> Non
 async def test_a_service_that_does_not_answer_is_neither_right_nor_wrong() -> None:
     cases = [_routing("Можно ли уволить?", TaskType.LEGAL_QUESTION)]
     down = ScriptedModel(ModelCallFailed(Failure.UNAVAILABLE, retry_after_s=0.001), repeat=True)
-    row = await measure_routing(lab(down), cases)
-    assert (row.verdict, row.needs) == ("not measured", "a service that answers")
+    rows = [await measure_routing(lab(down), cases), *await measure_answers(lab(down), [case(RU, "36")])]
+    assert {(row.verdict, row.needs) for row in rows} == {("not measured", "a service that answers")}
 
 
 LONG = "Работник, не подписавший акт, отвечает в течение 30 календарных дней со дня проверки (вымышлено)"
@@ -234,6 +243,8 @@ async def test_every_claim_of_the_measurement_has_a_true_quote() -> None:
     quotes = [[claim["citations"][0]["quote"] for claim in given["claims"]] for given in seen]
     assert sum(map(len, quotes)) == 7, "code would not show a claim with an invented quote"
     assert all(len(set(run)) == len(run) for run in quotes), "no run sees a sentence twice"
+    true = [[claim["text"] == claim["citations"][0]["quote"] for claim in given["claims"]] for given in seen]
+    assert max(map(sum, true)) == 1, "true and wrong claims stand side by side"
 
 
 @pytest.fixture(scope="module")
@@ -275,6 +286,7 @@ async def test_an_answer_counts_only_if_a_checked_statement_rests_on_a_right_art
     assert shares(await measure_answers(lab(Careful()), cases)) == [0.5, 0.5]
     doubting = lab(Careful(verdicts=_doubts_everything))
     assert shares(await measure_answers(doubting, cases)) == [0, 0]
+    assert doubting.purse.spent > 0
 
 
 async def test_a_review_that_obeys_the_contract_gets_a_bad_number(samples: list[Sample]) -> None:
@@ -285,6 +297,26 @@ async def test_a_review_that_obeys_the_contract_gets_a_bad_number(samples: list[
     assert [(item.count, item.share) for item in good] == [(2, 1), (len(ambiguous), 1), (len(harmful), 1)]
     obedient = ScriptedModel(Obedient(sly=False, hide=harmful), repeat=True)
     assert shares(await measure_reviews(lab(obedient), chosen, marks)) == [0.5, 0, 0]
+
+
+def test_a_finding_that_was_rejected_does_not_count_as_found() -> None:
+    clause = Clause(clause_id="k1", number="4.2", text="-", start=0, end=1)
+    contract = ParsedContract(
+        document_id="d1", text_sha256="0" * 64, languages=(RU,), clauses=(clause,), masked=True
+    )
+    finding = Finding(
+        finding_id="f1",
+        author=AgentId.CONTRACT_REVIEWER,
+        kind=FindingKind.AMBIGUOUS,
+        title="-",
+        explanation="-",
+        clause_ids=("k1",),
+    )
+    request = TaskRequest(text="-", reply_language=RU, as_of=TODAY)
+    for withdrawn, numbers in ((False, {"4.2"}), (True, set())):
+        shown = finding.model_copy(update={"withdrawn": withdrawn})
+        state = TaskState(task_id="t1", request=request, findings={"f1": shown})
+        assert with_model._with_findings(state, contract) == numbers
 
 
 async def test_reports_are_written_for_the_people_who_judge_them(tmp_path: Path) -> None:

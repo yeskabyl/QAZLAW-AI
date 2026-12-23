@@ -4,14 +4,15 @@ from datetime import date
 
 import pytest
 
+from app.agents.orchestrator import standard_plan
 from app.orchestration.labels import SECTIONS
 from app.orchestration.markdown import as_markdown
-from app.orchestration.phrases import Phrase
+from app.orchestration.phrases import Phrase, say
 from app.orchestration.remarks import has_blank, in_contract, named_annexes, remarks, sounds_like_a_command
 from app.orchestration.reporting import Draft, finish
 from app.orchestration.view import view_of
-from app.schemas.base import Language
-from app.schemas.contract import Clause, ParsedContract
+from app.schemas.base import AgentId, Language
+from app.schemas.contract import Clause, Finding, FindingKind, ParsedContract
 from app.schemas.legal import Evidence
 from app.schemas.report import ReportBlock, ReportSection, SectionKind
 from app.schemas.state import TaskRequest, TaskState
@@ -85,11 +86,19 @@ async def test_an_article_that_our_copy_does_not_have_is_pointed_out() -> None:
         "Что говорит статья 999?",  # of which act?
         "Нарушена ли статья 999, если Трудовой кодекс этого не запрещает?",  # perhaps of another act
         "Что говорит статья 999 Уголовного кодекса?",  # we do not have this code
+        "ГК и статья 999 - ТК",  # of which of the two?
         "Сколько длится отпуск по Трудовому кодексу?",
     ],
 )
 async def test_a_reference_that_is_right_or_not_certain_gets_no_remark(text: str) -> None:
     assert await noticed(text) == []
+
+
+async def test_nothing_is_said_about_an_act_that_our_copy_does_not_cover() -> None:
+    without_labour_code = FakeLaw(article(CIVIL_1, "10"), article(CIVIL_2, "500"))
+    assert await noticed("Что говорит статья 999 Трудового кодекса?", law=without_labour_code) == []
+    one_part_is_missing = FakeLaw(article(CIVIL_1, "10"))  # and the article may stand in that part
+    assert await noticed("Что говорит статья 999 Гражданского кодекса?", law=one_part_is_missing) == []
 
 
 async def test_an_act_that_is_named_on_both_sides_of_an_article_is_shown_once() -> None:
@@ -157,6 +166,23 @@ def test_what_is_in_the_file_is_not_called_missing() -> None:
     )
     annex = Clause(clause_id="k9", number="1", part="Приложение № 1", text="Перечень.", start=9, end=10)
     assert not any(in_contract((*parts, annex)).values())
+
+
+def test_a_heading_without_a_text_of_its_own_exists_too() -> None:
+    parts = clauses(c4_2_1="Первый случай.", c4_2_2="Второй случай.", c5_1="Срок из пункта 4.2 продлевается.")
+    assert not any(in_contract(parts).values())
+
+
+def test_a_contract_without_numbers_has_blanks_but_no_wrong_references() -> None:
+    found = in_contract(clauses(start="Цена ______ тенге. Порядок описан в пункте 4.2 правил склада."))
+    assert [phrase for phrase, places in found.items() if places] == [Phrase.BLANKS]
+
+
+def test_a_sentence_about_an_annex_is_not_its_title() -> None:
+    sentence = (
+        "Приложение № 2 к настоящему договору содержит перечень услуг и является его неотъемлемой частью."
+    )
+    assert in_contract(clauses(c1_1=sentence))[Phrase.NO_SUCH_ANNEX]
 
 
 def test_nobody_can_say_which_annex_is_missing_if_one_has_no_number() -> None:
@@ -241,6 +267,32 @@ def test_an_ordinary_sentence_is_not_called_a_command(text: str) -> None:
 
 
 # --- The section in the report ---------------------------------------------------------------------------
+
+
+def test_a_review_without_findings_warns_the_reader_first() -> None:
+    """Nobody looks a second time after an all-clear. A finding that was rejected is not shown, so it does not
+    count here."""
+    parts = clauses(c1_1="Предмет договора.")
+    finding = Finding(
+        finding_id="f1",
+        author=AgentId.CONTRACT_REVIEWER,
+        kind=FindingKind.AMBIGUOUS,
+        title="Неясный предмет",
+        explanation="Непонятно, что передаётся.",
+        clause_ids=("k1",),
+    )
+    request = TaskRequest(text="Проверьте договор.", reply_language=RU, as_of=TODAY, document_ids=("d1",))
+    answer = ReportSection(kind=SectionKind.ANSWER, blocks=(ReportBlock(text="Всё хорошо."),))
+    for found, kinds in (
+        (finding, [SectionKind.ANSWER]),
+        (finding.model_copy(update={"withdrawn": True}), [SectionKind.NOTICE, SectionKind.ANSWER]),
+    ):
+        state = TaskState(
+            task_id="t1", request=request, plan=standard_plan(is_contract=True), findings={"f1": found}
+        )
+        report = finish(state, Draft(sections=(answer,), author="writer"), (), NOW, contract(*parts))
+        assert [item.kind for item in report.sections] == kinds
+    assert [block.text for block in report.sections[0].blocks] == [say(Phrase.NO_FINDINGS, RU)]
 
 
 async def test_every_remark_says_in_the_language_of_the_answer_where_to_look() -> None:

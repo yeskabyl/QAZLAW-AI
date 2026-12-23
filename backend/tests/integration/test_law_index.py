@@ -10,7 +10,7 @@ from sqlalchemy import update
 from app.core.container import Container
 from app.database.law import PostgresLibrary
 from app.database.law_index import PostgresLawIndex
-from app.database.models import LawEdition
+from app.database.models import LawEdition, LawEditionArticle
 from app.harness.contracts import RetrievalQuery
 from app.knowledge.importer import Importer
 from app.ports import SearchUnavailable
@@ -114,7 +114,7 @@ async def test_each_date_has_its_own_edition(library: Library) -> None:
 async def test_an_article_whose_two_official_texts_disagree_is_never_confirmed(library: Library) -> None:
     russian = {"2": "Отпуск по статье 52.", "3": "Зарплата по статье 7."}
     await library.add(FIRST, russian, {"2": "51-бап бойынша демалыс.", "3": "7-бап бойынша жалақы."})
-    await library.add(SECOND, russian, {"2": "52-бап бойынша демалыс.", "3": "7-бап бойынша жалақы."})
+    await library.add(SECOND, russian, {"2": "52-бап бойынша демалыс.", "3": "8-бап бойынша жалақы."})
 
     async def doubts(number: str, language: Language, as_of: date) -> CurrencyReason:
         found = await library.index.article(ACT.act_id, number, language, as_of)
@@ -125,6 +125,30 @@ async def test_an_article_whose_two_official_texts_disagree_is_never_confirmed(l
         assert await doubts("2", language, FIRST) is CurrencyReason.TWO_WORDINGS
         assert await doubts("3", language, FIRST) is CurrencyReason.CONFIRMED
         assert await doubts("2", language, SECOND) is CurrencyReason.CONFIRMED, "it was corrected"
+        assert await doubts("3", language, SECOND) is CurrencyReason.TWO_WORDINGS
+
+    # The source can also change a text without a new date. Then only the newer one counts.
+    await library.add(SECOND, russian, {"2": "51-бап бойынша демалыс.", "3": "7-бап бойынша жалақы."})
+    for language in (RU, KZ):
+        assert await doubts("2", language, SECOND) is CurrencyReason.TWO_WORDINGS
+        assert await doubts("3", language, SECOND) is CurrencyReason.CONFIRMED
+    async with library.sessions.begin() as session:  # not the order of the rows decides, but this mark
+        of_that_day = LawEdition.edition_date == SECOND, LawEdition.language == KZ
+        await session.execute(update(LawEdition).where(*of_that_day).values(active=~LawEdition.active))
+    assert await doubts("2", RU, SECOND) is CurrencyReason.CONFIRMED
+    assert await doubts("3", RU, SECOND) is CurrencyReason.TWO_WORDINGS
+
+
+async def test_an_article_with_two_records_for_one_date_is_never_confirmed(library: Library) -> None:
+    await library.add(FIRST, RUSSIAN, KAZAKH)
+    async with library.sessions.begin() as session:  # the importer sets this mark, see test_law_import.py
+        await session.execute(
+            update(LawEditionArticle).where(LawEditionArticle.number == "2").values(conflicting=True)
+        )
+    for number, reason in (("2", CurrencyReason.TWO_WORDINGS), ("3", CurrencyReason.CONFIRMED)):
+        found = await library.index.article(ACT.act_id, number, RU, FIRST)
+        assert found
+        assert check_currency(found, FIRST).why is reason
 
 
 async def test_a_corrected_text_replaces_the_old_one_in_search_too(library: Library) -> None:

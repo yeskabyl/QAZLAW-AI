@@ -5,6 +5,7 @@ import ipaddress
 import socket
 import ssl
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -227,9 +228,22 @@ def test_an_issuer_that_never_stops_sending_is_cut_off(
 ) -> None:
     address, asked = neighbour
     monkeypatch.setattr(tls, "_is_public", lambda host: True)
+    start = time.monotonic()
     with pytest.raises(ssl.SSLCertVerificationError, match="does not end"):
         _download(address)
     assert asked == ["/ca.crt"]
+    assert time.monotonic() - start < 10, "the size ends it, long before the time does"
+
+
+def test_a_name_with_one_address_in_our_own_network_is_not_public(monkeypatch: pytest.MonkeyPatch) -> None:
+    def resolved(*addresses: str) -> None:
+        found = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 80)) for address in addresses]
+        monkeypatch.setattr(socket, "getaddrinfo", lambda host, port: found)
+
+    resolved("93.184.216.34")
+    assert tls._is_public("issuer.invalid")
+    resolved("93.184.216.34", "10.0.0.7")
+    assert not tls._is_public("issuer.invalid")
 
 
 def test_the_wrong_file_at_the_named_address_is_refused(issuer: Signed, roots: str, tmp_path: Path) -> None:

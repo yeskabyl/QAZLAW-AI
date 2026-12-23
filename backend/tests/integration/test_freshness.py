@@ -44,6 +44,15 @@ async def test_a_newer_page_at_the_source_is_noticed(world: World) -> None:
     assert await shares(world) == [1, 0]
 
 
+async def test_a_text_that_we_replaced_is_not_our_copy_any_more(world: World) -> None:
+    for texts in (TEXTS, TEXTS | {"2": "Исправленный текст."}):
+        world.site.add(FIRST, texts)
+        await world.update()
+    assert await shares(world) == [1, 1]
+    world.site.add(FIRST, TEXTS)  # the publisher takes the correction back
+    assert await shares(world) == [1, 0]
+
+
 async def test_an_act_that_is_missing_in_our_copy_is_not_fresh(world: World) -> None:
     world.site.add(FIRST, TEXTS)
     await world.update()

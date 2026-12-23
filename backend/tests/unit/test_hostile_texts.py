@@ -39,6 +39,11 @@ def numbered(pattern: str) -> str:
     return "".join(islice(chain.from_iterable(texts), LENGTH // 2))
 
 
+# A company with more than a thousand words in its name, all the same but the last.
+_WORDS = "а " * 99
+LONGEST_NAME = f"«{_WORDS}{f'«{_WORDS}»{_WORDS}' * 5}б»"
+
+
 def mask_one(text: str) -> object:
     return mask([text])
 
@@ -73,6 +78,7 @@ CASES: Sequence[tuple[Callable[[str], object], str]] = (
     *((mask_one, repeated(unit, LENGTH // 2)) for unit in ("«", "«а ", "И.", "А-", "-", "_", "а", "A", "1-")),
     *((mask_one, repeated(unit, LENGTH // 2)) for unit in ("паспорт", "датадата")),
     *((mask_one, numbered(pattern)) for pattern in ("ТОО «%» ", "ТОО «А %» ", "Иван %ов, ", "Ли % Ильич, ")),
+    (mask_one, f"ТОО {LONGEST_NAME} {repeated('а ', LENGTH // 2)}"),
     (mask_many, numbered("Иван %ов, ")),
     (split_lines, repeated("1.")),
     (split_lines, repeated("а\n")),
@@ -82,6 +88,7 @@ CASES: Sequence[tuple[Callable[[str], object], str]] = (
     *((mentions, repeated(unit)) for unit in ("1", "1-", "1, 2 және ")),
     (mentions, f"1{' ' * LENGTH}1"),
     *((provisions, repeated(unit)) for unit in ("статья 1 Гражданского кодекса ", "трудов")),
+    (provisions, f"Трудовой кодекс{' ' * (LENGTH // 2)}{repeated('ст. 1 ', LENGTH // 2)}"),
     (only_from_the_text, repeated("а")),
     (escaped, repeated("\n")),
     (robots, repeated("a*")),

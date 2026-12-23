@@ -93,8 +93,9 @@ def test_a_missing_article_is_a_problem_unless_a_note_explains_it() -> None:
         ('<h3 id="z2">Статья 2. Старое название</h3>' + note("Статья 2 исключена Законом РК."), "3"),
         ('<h3 id="z2">Статья 2. Истекла</h3>' + note("Статья 2 действовала до 01.01.2017 по Кодексу."), "3"),
         (note("Глава 1 дополнена статьей 2 по Закону РК; исключена Законом РК от 01.01.2021."), "3"),
+        (grey("Ескерту. 2-бап алып тапсталды - ҚР Заңымен."), "3"),  # a slip of the pen of the source
     ],
-    ids=["note", "two", "in-the-text", "heading-stays", "expired", "added-and-removed"],
+    ids=["note", "two", "in-the-text", "heading-stays", "expired", "added-and-removed", "misspelt"],
 )
 def test_all_forms_of_removal_are_understood(removed: str, following: str) -> None:
     act = parse(article("1"), removed, article(following))
@@ -126,6 +127,7 @@ def test_a_gap_in_the_numbers_of_paragraphs_needs_a_note_too() -> None:
         act("1. Первый.", "2. - 6. Исключены Законом РК от 01.02.2020 № 1.", "7. Седьмой."),
         act("1. Первый.", "4. Четвертый.", after=grey("2-3. Алынып тасталды - Заңымен.")),
         act("1. Первый.", "3. Третий.", after=grey("2. 01.01.2025 дейін қолданыста болды.")),
+        act("1. Первый.", "3. Третий.", after=f"<p>{RED.format('2. Действовал до 01.01.2025.')}</p>"),
         act("1. Первый.", "1-1. Вставленный.", "2. Второй."),
         act("Без номера.", "Тоже без номера."),
     ):
@@ -183,7 +185,10 @@ def test_a_page_without_articles_is_a_problem() -> None:
         ("По статьям 925, 928.", "925–928-баптар бойынша.", False),  # a range
         ("По статье 27-1.", "27–1-бап бойынша.", False),  # the same number with another dash
         ("По статье 27-1.", "27-2-бап бойынша.", True),
+        ("По статье 27-1.", "27-бап бойынша.", True),  # two articles, and no range
         ("5. Исключен Законом РК от 25.03.2011 № 421-IV.\n6. Срок 3 дня.", "6. Мерзімі 3 күн.", False),
+        ("5. Исключен Законом РК от 25.03.2011.\n6. Срок 3 дня.", "6. Мерзімі 3 күн (7-бап).", False),
+        ("За исключением отпуска, 10 дней.", "Демалыстан басқа, 12 күн.", True),  # not a note
     ],
 )
 def test_two_official_texts_disagree_only_if_each_names_a_number_of_its_own(
