@@ -70,7 +70,9 @@ class Evidence(Schema):
     out_of_force_since: date | None = None
     next_edition_date: date | None = None  # set when the source lists a later edition than this one
     notices: tuple[Notice, ...] = ()
-    conflicting_record: bool = False  # the source holds another wording of this article for the same date
+    # The source holds another wording of this article for the same date, in a second record or in the other
+    # language.
+    conflicting_record: bool = False
 
 
 class SearchHit(Schema):
@@ -111,7 +113,8 @@ _IN_ENGLISH: Mapping[CurrencyReason, str] = {
     CurrencyReason.STATUS_UNKNOWN: "The source gives no status that we recognise.",
     CurrencyReason.ENDED: "The act is no longer in force ({day}).",
     CurrencyReason.LATER_EDITION: "A later edition exists ({day}).",
-    CurrencyReason.TWO_WORDINGS: "The source holds two wordings of this article for one date.",
+    CurrencyReason.TWO_WORDINGS: "For one date the source has two texts of this article that do not agree, "
+    "in two records or in two languages.",
     CurrencyReason.APPLIES_LATER: "This wording applies only from {day}.",
     CurrencyReason.CONDITION: "The source attaches a condition: {note}",
     CurrencyReason.CHANGE_MISSING: "A change in force since {day} is missing here.",

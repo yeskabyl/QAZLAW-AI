@@ -223,9 +223,12 @@ _CURRENCY: Mapping[CurrencyReason, Names] = {
         "There is a later edition ({day}) that we do not have.",
     ),
     CurrencyReason.TWO_WORDINGS: _names(
-        "В источнике две разные редакции этой статьи с одной датой.",
-        "Дереккөзде осы баптың бір күнмен белгіленген екі түрлі мәтіні бар.",
-        "The source holds two wordings of this article for one date.",
+        "На одну дату в источнике есть два текста этой статьи, и они расходятся: в двух записях или на двух "
+        "языках.",
+        "Дереккөзде осы баптың бір күнгі екі мәтіні бір-біріне сәйкес келмейді: екі жазбада немесе екі "
+        "тілде.",
+        "For one date the source has two texts of this article that do not agree, in two records or in two "
+        "languages.",
     ),
     CurrencyReason.APPLIES_LATER: _names(
         "Эта редакция статьи действует только с {day}.",

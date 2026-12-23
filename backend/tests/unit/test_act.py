@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from app.knowledge.act import ParsedAct, ParsedArticle, parse_act
+from app.knowledge.contradictions import contradict
 from app.knowledge.lines import LineKind, read_lines
 from app.schemas.base import Language
 
@@ -171,6 +172,24 @@ def test_a_page_without_articles_is_a_problem() -> None:
     assert parse("<p>Страница на обслуживании</p>").problems == ("no article was found",)
     with pytest.raises(ValueError, match="no <article>"):
         parse_act("<html><body>404</body></html>", Language.RU)
+
+
+@pytest.mark.parametrize(
+    ("russian", "kazakh", "disagree"),
+    [
+        ("Кроме случая из статьи 52.", "51-бабында көзделген жағдайдан басқа.", True),
+        ("Кроме случая из статьи 52.", "52-бабында көзделген жағдайдан басқа.", False),
+        ("В течение 10 дней.", "Он күн ішінде.", False),  # one text writes the number as a word
+        ("По статьям 925, 928.", "925–928-баптар бойынша.", False),  # a range
+        ("По статье 27-1.", "27–1-бап бойынша.", False),  # the same number with another dash
+        ("По статье 27-1.", "27-2-бап бойынша.", True),
+        ("5. Исключен Законом РК от 25.03.2011 № 421-IV.\n6. Срок 3 дня.", "6. Мерзімі 3 күн.", False),
+    ],
+)
+def test_two_official_texts_disagree_only_if_each_names_a_number_of_its_own(
+    russian: str, kazakh: str, disagree: bool
+) -> None:
+    assert contradict(russian, kazakh) is disagree
 
 
 def test_kazakh_acts_are_read_by_the_same_rules() -> None:

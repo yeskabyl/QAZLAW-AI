@@ -15,7 +15,7 @@ from app.harness.contracts import RetrievalQuery
 from app.knowledge.importer import Importer
 from app.ports import SearchUnavailable
 from app.schemas.base import Language
-from app.schemas.legal import Currency, SearchHit, check_currency
+from app.schemas.legal import Currency, CurrencyReason, SearchHit, check_currency
 from tests.integration.test_law_import import ACT, FIRST, KZ, RU, SECOND, START, THIRD, Site
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
@@ -109,6 +109,22 @@ async def test_each_date_has_its_own_edition(library: Library) -> None:
     assert await answer(SECOND) == ("Отпуск стал длиннее.", SECOND, Currency.IN_FORCE)
     # Our copy starts later than this date. The oldest edition is shown, but not as confirmed.
     assert await answer(date(2025, 6, 1)) == (RUSSIAN["2"], FIRST, Currency.UNCONFIRMED)
+
+
+async def test_an_article_whose_two_official_texts_disagree_is_never_confirmed(library: Library) -> None:
+    russian = {"2": "Отпуск по статье 52.", "3": "Зарплата по статье 7."}
+    await library.add(FIRST, russian, {"2": "51-бап бойынша демалыс.", "3": "7-бап бойынша жалақы."})
+    await library.add(SECOND, russian, {"2": "52-бап бойынша демалыс.", "3": "7-бап бойынша жалақы."})
+
+    async def doubts(number: str, language: Language, as_of: date) -> CurrencyReason:
+        found = await library.index.article(ACT.act_id, number, language, as_of)
+        assert found
+        return check_currency(found, as_of).why
+
+    for language in (RU, KZ):  # whichever text is cited, the reader hears of the other one
+        assert await doubts("2", language, FIRST) is CurrencyReason.TWO_WORDINGS
+        assert await doubts("3", language, FIRST) is CurrencyReason.CONFIRMED
+        assert await doubts("2", language, SECOND) is CurrencyReason.CONFIRMED, "it was corrected"
 
 
 async def test_a_corrected_text_replaces_the_old_one_in_search_too(library: Library) -> None:
