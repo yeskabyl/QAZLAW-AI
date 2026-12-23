@@ -4,9 +4,8 @@ The question behind most of these tests: where could the name of a person or the
 """
 
 import json
-import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -15,7 +14,6 @@ import pytest
 from sqlalchemy import text
 
 from app.core.container import Container
-from app.core.logs import configure_logging
 from app.database.documents import PostgresDocuments, StoredDocument
 from app.database.models import Base
 from app.documents import parser
@@ -202,10 +200,8 @@ async def test_the_owner_sees_names_in_the_report_until_the_document_is_deleted(
 
 
 async def test_no_personal_data_reaches_the_model_the_trace_or_the_logs(
-    office: Office, documents: PostgresDocuments, capsys: pytest.CaptureFixture[str]
+    office: Office, documents: PostgresDocuments, all_logs: Callable[[], str]
 ) -> None:
-    configure_logging()
-    logging.getLogger().setLevel(logging.DEBUG)
     model = ScriptedModel(ModelCallFailed(Failure.REFUSED), repeat=True)
     law = office.library.index
     contracts = DocumentParser(documents)
@@ -230,7 +226,7 @@ async def test_no_personal_data_reaches_the_model_the_trace_or_the_logs(
         for ref in (span.input_ref, span.output_ref)
         if ref
     ]
-    printed = "".join(capsys.readouterr())
+    printed = all_logs()
     assert "task_left" in printed
     for place in (sent, shown, printed, *filter(None, contents), await everything_stored(office)):
         assert NAME not in place
