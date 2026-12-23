@@ -177,7 +177,7 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
             for key, number in numbers.items()
         ),
         limitations=report.limitations,
-        counts=_counts(basis),
+        counts=count_statuses(basis),
     )
 
 
@@ -361,7 +361,7 @@ def _finding(
     )
 
 
-def _counts(basis: ReportBasis) -> dict[StatementStatus, int]:
+def count_statuses(basis: ReportBasis) -> dict[StatementStatus, int]:
     found = dict.fromkeys(StatementStatus, 0)
     for status in basis.claims.values():
         found[status] += 1

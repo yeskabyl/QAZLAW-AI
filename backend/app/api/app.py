@@ -1,33 +1,33 @@
-"""The web application: routes, errors and the access log."""
+"""The web application: puts routes, protection and the page together."""
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, FastAPI, Response
 from redis.asyncio import Redis
 
+from app.api.access import ContainerDep, auth, signed_in
+from app.api.documents import documents
+from app.api.errors import add_error_handlers
+from app.api.middleware import AccessLog, BodyLimit, SafeHeaders
+from app.api.reports import platform, reports
+from app.api.tasks import approvals, chat, tasks
+from app.api.web import OPENAPI, WebPage, handbook
 from app.core import heartbeat
-from app.core.container import Container, open_container
+from app.core.container import open_container
 from app.core.settings import Settings
 from app.database.engine import is_migrated
 from app.schemas.base import Schema
+from app.security.limits import Limiter
 
 log = logging.getLogger(__name__)
 
+_FORM_AROUND_A_FILE = 64 * 1024  # bytes
+
 health = APIRouter(prefix="/health", tags=["health"])
-
-
-def get_container(request: Request) -> Container:
-    container: Container = request.app.state.container
-    return container
-
-
-ContainerDep = Annotated[Container, Depends(get_container)]
 
 
 class Readiness(Schema):
@@ -68,38 +68,12 @@ async def ready(response: Response, container: ContainerDep) -> Readiness:
     return Readiness(status="ready" if database and redis else "not_ready", database=database, redis=redis)
 
 
-async def _access_log(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-    """Log the route pattern and not the URL, which can contain identifiers and search text."""
-    started = time.perf_counter()
-    status = 500
-    try:
-        response = await call_next(request)
-        status = response.status_code
-        return response
-    finally:
-        route = getattr(request.scope.get("route"), "path", "unmatched")
-        if not route.startswith("/health"):
-            log.info(
-                "request",
-                extra={
-                    "method": request.method,
-                    "route": route,
-                    "http_status": status,
-                    "duration_ms": round((time.perf_counter() - started) * 1000),
-                },
-            )
-
-
-async def _unexpected_error(request: Request, error: Exception) -> JSONResponse:
-    log.error("unexpected_error", exc_info=error)
-    return JSONResponse({"error": {"code": "internal", "message": "Unexpected error"}}, status_code=500)
-
-
 def create_app(settings: Settings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with open_container(settings) as container:
             app.state.container = container
+            app.state.limiter = Limiter(container.redis)
             log.info("api_started")
             yield
 
@@ -108,11 +82,25 @@ def create_app(settings: Settings) -> FastAPI:
         title="QAZLAW AI",
         version="0.1.0",
         lifespan=lifespan,
-        docs_url="/api/docs" if open_docs else None,
-        openapi_url="/api/openapi.json" if open_docs else None,
+        docs_url=None,  # our own page, see web.py
+        openapi_url=OPENAPI if open_docs else None,
         redoc_url=None,
     )
-    app.middleware("http")(_access_log)
-    app.add_exception_handler(Exception, _unexpected_error)
+    if open_docs:
+        app.include_router(handbook)
     app.include_router(health)
+    app.include_router(auth, prefix="/api/v1")
+    # The session is checked for the whole router, so a new route cannot forget it.
+    private = APIRouter(prefix="/api/v1", dependencies=[Depends(signed_in)])
+    for router in (chat, documents, tasks, approvals, reports, platform):
+        private.include_router(router)
+    app.include_router(private)
+    if (settings.web_dir / "index.html").is_file():
+        app.mount("/", WebPage(settings.web_dir), name="web")
+
+    add_error_handlers(app)
+    upload_bytes = settings.max_upload_mb * 1024 * 1024 + _FORM_AROUND_A_FILE
+    app.add_middleware(BodyLimit, upload_path="/api/v1/documents/upload", upload_bytes=upload_bytes)
+    app.add_middleware(AccessLog)
+    app.add_middleware(SafeHeaders)
     return app

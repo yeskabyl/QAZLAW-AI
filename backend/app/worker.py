@@ -6,7 +6,7 @@ import signal
 from contextlib import suppress
 
 from app.core.container import open_container
-from app.core.heartbeat import beat
+from app.core.heartbeat import Pulse, beat
 from app.core.logs import configure_logging
 from app.core.settings import load_settings
 from app.services.assistant import open_workflow, take_tasks
@@ -25,8 +25,9 @@ async def main() -> None:
             asyncio.get_running_loop().add_signal_handler(name, stop.set)
 
     async with open_container(load_settings()) as container, open_workflow(container) as workflow:
+        pulse = Pulse.WITH_MODEL if container.settings.anthropic_api_key else Pulse.WITHOUT_MODEL
         jobs = [
-            asyncio.create_task(beat(container.redis)),
+            asyncio.create_task(beat(container.redis, pulse)),
             asyncio.create_task(keep_fresh(container)),
             asyncio.create_task(tidy_up(container)),
             *(asyncio.create_task(take_tasks(container, workflow)) for _ in range(_TASKS_AT_ONCE)),

@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     law_refresh_hours: Annotated[int, Field(ge=0, le=168)] = 24  # 0 switches the regular check off
 
     storage_dir: Path = Path("../data/documents")
+    web_dir: Path = Path("../web/out")  # the page as Next.js has built it; without it there is only the API
     embedding_dir: Path = Path("../models/bge-m3")
 
     cookie_secure: bool = True
@@ -58,7 +59,7 @@ class Settings(BaseSettings):
     max_upload_mb: Annotated[int, Field(ge=1, le=50)] = 10
     document_days: Annotated[int, Field(ge=1, le=365)] = 30
     # Input tokens count once, output tokens five times, as in the price list.
-    daily_token_units: Annotated[int, Field(ge=0)] = 3_000_000
+    daily_token_units: Annotated[int, Field(ge=1)] = 3_000_000  # by one user in 24 hours
 
     @field_validator("anthropic_api_key", mode="before")
     @classmethod

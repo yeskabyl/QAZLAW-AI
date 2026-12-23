@@ -46,6 +46,9 @@ _NEXT: Mapping[TaskStatus, frozenset[TaskStatus]] = {
 }
 
 
+ENDED = frozenset(TaskStatus) - _NEXT.keys()
+
+
 class TaskRequest(Schema):
     text: NonEmpty
     reply_language: Language

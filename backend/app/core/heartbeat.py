@@ -6,8 +6,11 @@ Docker runs it every few seconds.
 
 import asyncio
 import sys
+from enum import StrEnum
+from typing import Literal
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.core.settings import load_settings
 
@@ -16,10 +19,26 @@ INTERVAL_S = 5
 LIFETIME_S = 20
 
 
-async def beat(redis: Redis) -> None:
+class Pulse(StrEnum):
+    """The API has no key for the model, so it learns here whether the agents can work."""
+
+    WITH_MODEL = "with_model"
+    WITHOUT_MODEL = "without_model"
+
+
+async def beat(redis: Redis, pulse: Pulse) -> None:
     while True:
-        await redis.set(KEY, "alive", ex=LIFETIME_S)
+        await redis.set(KEY, pulse, ex=LIFETIME_S)
         await asyncio.sleep(INTERVAL_S)
+
+
+async def pulse(redis: Redis) -> Pulse | Literal["absent", "unknown"]:
+    try:
+        async with asyncio.timeout(1):
+            found = await redis.get(KEY)
+    except (RedisError, OSError):
+        return "unknown"
+    return Pulse(found) if found in set(Pulse) else "absent"
 
 
 async def is_alive(redis: Redis) -> bool:

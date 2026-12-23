@@ -7,6 +7,7 @@ from app.harness.trace import Clock, utc_now
 from app.ports import ConcurrentWrite
 from app.schemas.approval import ApprovalDecision
 from app.schemas.state import (
+    ENDED,
     RUNTIME,
     ApprovalDecided,
     Event,
@@ -17,7 +18,6 @@ from app.schemas.state import (
     TaskStatus,
 )
 
-_ENDED = {TaskStatus.COMPLETED, TaskStatus.PARTIAL, TaskStatus.FAILED, TaskStatus.CANCELLED}
 _TRIES = 5
 
 
@@ -65,7 +65,7 @@ class TaskService:
             if await self._tasks.ask_to_cancel(task_id):
                 return
             state = await self._tasks.load(task_id)
-            if state.status in _ENDED:
+            if state.status in ENDED:
                 return
             end = StatusChanged(status=TaskStatus.CANCELLED, reason="cancelled by the user")
             try:

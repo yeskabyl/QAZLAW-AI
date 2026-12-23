@@ -9,6 +9,7 @@ from app.schemas.base import Schema
 
 # Claude Opus 5.6 charges $4.00 for a million input tokens and $0.20 if they come from the cache.
 CACHED_INPUT_DISCOUNT = 20
+OUTPUT_COSTS = 5  # times the price of input
 
 
 class Budget(Schema):
@@ -38,6 +39,11 @@ class Usage(Schema):
         """
         cached = self.cached_input_tokens
         return self.input_tokens - cached + math.ceil(cached / CACHED_INPUT_DISCOUNT)
+
+    @property
+    def units(self) -> int:
+        """One number for the price: input counts once, output five times, as in the price list."""
+        return self.charged_input_tokens + OUTPUT_COSTS * self.output_tokens
 
     def plus(self, other: "Usage") -> "Usage":
         return Usage(

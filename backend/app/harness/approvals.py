@@ -2,6 +2,7 @@
 
 import hashlib
 from datetime import timedelta
+from uuid import uuid4
 
 from app.harness.session import TaskSession
 from app.harness.trace import Interrupted
@@ -43,7 +44,7 @@ def is_approved(
             raise ApprovalNeeded(request)
     raise ApprovalNeeded(
         ApprovalRequest(
-            approval_id=f"{digest[:16]}-{len(asked) + 1}",
+            approval_id=str(uuid4()),
             kind=kind,
             summary=summary,
             recipient=recipient,
