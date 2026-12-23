@@ -26,6 +26,7 @@ class Phrase(StrEnum):
     UNFINISHED = "unfinished"
     LEFT_OUT = "left_out"
     UNREVIEWED = "unreviewed"
+    NO_FINDINGS = "no_findings"
     PARSING = "parsing"
     BLOCKED = "blocked"
     PLAIN = "plain"
@@ -103,6 +104,14 @@ _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
             _RU: "Эти пункты договора не проверены: {items}.",
             _KZ: "Шарттың мына тармақтары тексерілмеді: {items}.",
             _EN: "These clauses of the contract were not reviewed: {items}.",
+        },
+        Phrase.NO_FINDINGS: {
+            _RU: "Замечаний к договору нет. Это не значит, что он безопасен: проверка могла что-то не "
+            "заметить. Прочитайте пункты сами.",
+            _KZ: "Шарт бойынша ескертулер жоқ. Бұл оның қауіпсіз екенін білдірмейді: тексеру бірдеңені "
+            "байқамай қалуы мүмкін. Тармақтарды өзіңіз оқып шығыңыз.",
+            _EN: "The review has no findings. That does not mean that the contract is safe: the review may "
+            "have missed something. Read the clauses yourself.",
         },
         Phrase.PARSING: {
             _RU: "Договор мог быть прочитан не полностью: {items}.",

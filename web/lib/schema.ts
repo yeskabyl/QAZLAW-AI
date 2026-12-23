@@ -47,6 +47,7 @@ export type Assignment = {
 
 export type BlockView = {
   text: string
+  retold: boolean
   status: StatementStatus | null
   label: string | null
   sources: number[]

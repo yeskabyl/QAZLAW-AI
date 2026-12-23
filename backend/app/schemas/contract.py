@@ -93,6 +93,10 @@ class Finding(Schema):
             raise ValueError(f"a finding of kind {self.kind} must point to a clause")
         return self
 
+    @property
+    def in_words(self) -> str:
+        return f"{self.title}. {self.explanation}"
+
 
 def finding_status(finding: Finding, claims: Mapping[str, StatementStatus]) -> StatementStatus:
     """A finding is always a judgement, and never more certain than the claims it rests on."""

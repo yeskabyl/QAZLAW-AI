@@ -1,5 +1,5 @@
 import { fill } from './format.ts'
-import type { BlockView, FindingView, ReportView, StatementView } from './schema'
+import type { BlockView, FindingView, QuoteView, ReportView, StatementView } from './schema'
 import type { Words } from './words'
 
 /** The statements with these IDs, and those that they build on. */
@@ -14,6 +14,22 @@ export function statementsBehind(ids: readonly string[], report: ReportView): St
     }
   }
   return [...found.values()]
+}
+
+/** What stands in the margin: each statement once, whether the text on the left says it, and new quotes. */
+export function basisOf(statements: readonly StatementView[], text: string) {
+  const shown = new Set<string>()
+  const isNew = ({ source, text }: QuoteView) => {
+    const key = `${source} ${text}`
+    return !shown.has(key) && Boolean(shown.add(key))
+  }
+  return statements
+    .map(statement => ({
+      statement,
+      isSaid: text.includes(statement.text),
+      quotes: statement.quotes.filter(isNew),
+    }))
+    .filter(item => !item.isSaid || item.quotes.length > 0)
 }
 
 /** The block under which each finding is shown in full: one about risks, or else the first that names it. */

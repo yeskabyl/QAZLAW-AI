@@ -63,7 +63,7 @@ def plain_text(state: TaskState, basis: ReportBasis) -> Draft:
     for key, claim in state.claims.items():
         by_status[basis.claims[key]].append(ReportBlock(text=claim.text, claim_ids=(key,)))
     risks = [
-        ReportBlock(text=f"{item.title}. {item.explanation}", finding_ids=(key,), claim_ids=item.claim_ids)
+        ReportBlock(text=item.in_words, finding_ids=(key,), claim_ids=item.claim_ids)
         for key, item in state.findings.items()
         if basis.findings[key] is not StatementStatus.REJECTED
     ]
@@ -145,17 +145,32 @@ def finish(
     remarks: ReportSection | None = None,
 ) -> Report:
     """Add what code noticed, and what the reader has to know about the limits of this report."""
+    sections = draft.sections
+    if contract is not None and state.plan is not None and not _has_findings(state):
+        sections = _with_notice(sections, say(Phrase.NO_FINDINGS, state.request.reply_language))
     return Report(
         task_id=state.task_id,
         language=state.request.reply_language,
         as_of=state.request.as_of,
         created_at=now,
         author=draft.author,
-        sections=_with_remarks(draft.sections, remarks),
+        sections=_with_remarks(sections, remarks),
         limitations=(*draft.notes, *limitations(state, acts, contract, changed)),
         changed=changed,
         ai_generated=ai_generated,
     )
+
+
+def _has_findings(state: TaskState) -> bool:
+    return any(item is not StatementStatus.REJECTED for item in ReportBasis.of(state).findings.values())
+
+
+def _with_notice(sections: tuple[ReportSection, ...], text: str) -> tuple[ReportSection, ...]:
+    """At the top. An all-clear is the most dangerous answer, because nobody looks a second time."""
+    if sections and sections[0].kind is SectionKind.NOTICE:
+        first = sections[0].model_copy(update={"blocks": (*sections[0].blocks, *_notice(text).blocks)})
+        return (first, *sections[1:])
+    return (_notice(text), *sections)
 
 
 def _with_remarks(

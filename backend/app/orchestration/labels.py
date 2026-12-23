@@ -104,6 +104,29 @@ STATUSES: Mapping[StatementStatus, Names] = {
     StatementStatus.REJECTED: _names("Отклонено", "Қабылданбады", "Rejected"),
 }
 
+# For a paragraph in the Writer's own words. Nobody compared these words with the law, only the statements
+# behind them, so they must not carry the label of a statement.
+BASED_ON: Mapping[StatementStatus, Names] = {
+    StatementStatus.VERIFIED_FACT: _names(
+        "Основано на проверенном по тексту закона",
+        "Заң мәтіні бойынша тексерілгенге негізделген",
+        "Based on what was checked against the law",
+    ),
+    StatementStatus.INTERPRETATION: _names(
+        "Основано на толковании", "Түсіндірмеге негізделген", "Based on an interpretation"
+    ),
+    StatementStatus.ASSUMPTION: _names(
+        "Основано на предположении", "Болжамға негізделген", "Based on an assumption"
+    ),
+    StatementStatus.MISSING_INFORMATION: _names("Не хватает данных", "Дерек жетіспейді", "Facts are missing"),
+    StatementStatus.UNCONFIRMED: _names(
+        "Основано на неподтверждённом",
+        "Расталмаған тұжырымға негізделген",
+        "Based on something that is not confirmed",
+    ),
+    StatementStatus.REJECTED: _names("Отклонено", "Қабылданбады", "Rejected"),
+}
+
 DOUBTS: Mapping[Doubt, Names] = {
     Doubt.NOT_IN_FORCE: _names(
         "на эту дату норма не действовала",
