@@ -58,6 +58,8 @@ jobs:
       - run: curl --fail --silent --show-error http://127.0.0.1:8000/health/ready
       - name: The page is part of the image
         run: curl --fail --silent --show-error http://127.0.0.1:8000/contracts/ | grep --quiet "QAZLAW AI"
+      - name: Links inside the page find what they need
+        run: curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8000/task/__next.task.__PAGE__.txt
       - name: Show the logs
         if: failure()
         run: docker compose logs --no-color --tail 100

@@ -35,6 +35,7 @@ async def visitor(tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
     for name, content in {
         "index.html": START,
         "task/index.html": b"<script>task()</script>",
+        "task/__next.task.__PAGE__.txt": b'["/_next/static/a1.js"]',
         "404.html": b"<p>There is no such page</p>",
         "_next/static/a1.js": b"start = 1",
     }.items():
@@ -58,6 +59,16 @@ async def test_a_file_with_a_hash_in_its_name_is_kept_by_the_browser(visitor: ht
     answer = await visitor.get("/_next/static/a1.js")
     assert "immutable" in answer.headers["cache-control"]
     assert "immutable" not in (await visitor.get("/_next/static/gone.js")).headers.get("cache-control", "")
+
+
+async def test_a_file_without_a_hash_is_asked_for_again_every_time(visitor: httpx.AsyncClient) -> None:
+    """It names the scripts of its build. After an update an old one would lead to an empty page."""
+    content = await visitor.get("/task/__next.task.__PAGE__.txt")
+    assert (content.status_code, content.headers["cache-control"]) == (200, "no-cache")
+    again = await visitor.get(
+        "/task/__next.task.__PAGE__.txt", headers={"If-None-Match": content.headers["etag"]}
+    )
+    assert (again.status_code, again.headers["cache-control"]) == (304, "no-cache")
 
 
 async def test_the_page_does_not_hide_the_errors_of_the_api(visitor: httpx.AsyncClient) -> None:

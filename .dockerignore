@@ -13,5 +13,6 @@
 !web/app
 !web/components
 !web/lib
+!web/scripts
 **/__pycache__
 **/*.pyc

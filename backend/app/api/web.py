@@ -57,11 +57,11 @@ class WebPage(StaticFiles):
         policy = self._policies.get(Path(full_path).resolve())
         if policy:
             response.headers["Content-Security-Policy"] = policy
-            response.headers["Cache-Control"] = "no-cache"
         return response
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)
-        if path.replace("\\", "/").startswith("_next/static/") and response.status_code == 200:
-            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # the name has a hash
+        has_hash = path.replace("\\", "/").startswith("_next/static/") and response.status_code == 200
+        # Other files belong to one build. An old one would ask for scripts that no longer exist.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if has_hash else "no-cache"
         return response
