@@ -1,6 +1,6 @@
 # Security review
 
-**23 December 2026, at the end of Phase 9.** No finding of high severity is open.
+**23 December 2026, at the end of Phase 9; the section on the server was added in Phase 10.** No finding of high severity is open.
 
 The review was done by the AI assistant that also wrote the code. It read the code that handles sign-in, uploads, user data, logs, settings, containers and the CI, and ran the platform against hostile input. Nobody from outside has looked at it, there was no penetration test, and no real language model took part, because there is no API key.
 
@@ -28,6 +28,23 @@ The changes have tests. Those for hostile texts, company names and live progress
 
 The packages were compared with the public lists of known weaknesses, 79 packages for Python and all packages of the page. Nothing was found. The CI repeats this with every pull request.
 
+## What a server on the internet needs in addition
+
+Phase 9 had left two points open, because they only matter for a public installation. Phase 10 has closed them:
+
+- **The process that reads files runs in a container of its own,** without a network, keys or data. Before, a file that had taken it over could have read what the worker can read.
+- **Each network address has limits of its own.** Before, a stranger without an account could have used up the 120 attempts to sign in per minute that everybody shares.
+
+Phase 10 also found something that Phase 9 had missed. onnxruntime, the library that runs the search model, [sends data about its use to Microsoft](https://github.com/microsoft/onnxruntime/blob/main/docs/Privacy.md) unless it is told not to: trace events and an ID that it generates for the computer. Loading the library was enough to open the connection. This went on from Phase 4 until Phase 10 on the computer where the platform was built. It is now switched off before the library is loaded, and a test watches the order. Afterwards the API and the worker of a running platform had only connections inside the platform.
+
+What the new parts can do, and what limits them:
+
+| Part | What it could do in the wrong hands | What limits it |
+|---|---|---|
+| Proxy | It sees all traffic in plain text | It has no access to Docker, the database or any secret except its own certificate, and its settings page is off. Only its ports are open |
+| Reader | Change the text of contracts that it reads later | No network, so nothing gets out. Each file has its own process with limits. What it answers is checked like other untrusted input |
+| Backup | It reads the whole database and all encrypted contracts | It runs only for the moment of a backup, has no open port, and may do only what `pg_dump` and `tar` need. The encryption key never gets into a backup |
+
 ## Hidden instructions in a contract
 
 Three contracts of the test set (Russian, Kazakh and English) contain commands for a program that reads them. A stand-in for the model does everything they say, in every role at once. So the tests show what the platform still guarantees if a model gives in completely:
@@ -52,9 +69,9 @@ The platform also points out sentences that speak to a program. That hint is wea
 | What | Why it stays |
 |---|---|
 | Ten wrong passwords lock an account for up to 15 minutes, so a stranger who knows the address can keep its owner out | Without this limit passwords could be guessed. Whoever is signed in already is not affected |
-| 120 attempts to sign in per minute, counted for everybody together, can keep others out during an attack | Checking a password is slow on purpose. A public installation needs a limit per network address in front of the platform |
+| 120 attempts to sign in per minute, counted for everybody together, can keep others out during an attack from at least twelve addresses | Checking a password is slow on purpose. One address alone gets no more than ten attempts per minute through the proxy |
 | Requests at the same moment can exceed the limits for open tasks and stored contracts by a few. The limit for a day is checked when a task starts, so running tasks can exceed it | These limits protect against cost and full disks, and a small excess does little harm. Every task has its own budget |
-| The process that reads files is not a sandbox: it can read what the worker can read, and use the network | It has limits for memory, time and files, and none of our keys. See [section 10 of the architecture](architecture.md#10-security) for a public installation |
+| All containers share the kernel of the server. A file that finds a weakness in the reader and another one in the kernel gets out | Only a virtual machine for each file would help. It would be worth the effort if strangers could upload files; here an administrator creates every account |
 | Questions, and what the agents concluded, lie in the database in plain text. A finding can repeat words of a contract, with names hidden | Progress and reports are built from them. The contract, its file name and everything that agents read are encrypted. A public installation should encrypt its disks and backups as well |
 | Article numbers that no source supports are recognised only in digits, not in words | A rule for words would hide correct sentences. The label of a check depends on the quote, not on this rule |
 | A watchdog that ends a worker also interrupts the other task of that worker | It continues in the next worker after its last finished step |
@@ -65,7 +82,7 @@ The platform also points out sentences that speak to a program. That hint is wea
 
 - Whether the real model obeys commands in a contract, and how often. `python -m app.evaluation model` measures it as soon as there is a key.
 - The platform under load, and an attack from many addresses.
-- A public installation. The platform has run only on one computer and in the CI.
+- A real server on the internet. The parts for it have run on one computer and in the CI, with the domain `localhost`.
 
 ## How to repeat it
 

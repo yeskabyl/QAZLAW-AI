@@ -27,12 +27,14 @@ This is built to stop invented and outdated citations. It cannot stop every mist
 
 ```mermaid
 flowchart LR
-  user[Browser] -->|HTTPS and live events| api[API]
+  user[Browser] -->|HTTPS| proxy[Proxy, only on a server]
+  proxy -->|requests and live events| api[API]
   api --> pg[(PostgreSQL + pgvector)]
   pg -->|tasks| worker[Worker: harness and agents]
   worker -->|events, results| pg
   api <-.->|wake-up signals| redis[(Redis)]
   redis <-.-> worker
+  worker <-->|files, through a socket| reader[Reader, without a network]
   worker -->|approved, masked text| claude[Claude API]
   adilet[adilet.zan.kz] --> importer[Importer]
   importer --> pg
@@ -40,9 +42,11 @@ flowchart LR
 
 - **API** handles sign-in, uploads, tasks and live progress, and serves the web page. It never calls a model, so a slow model cannot block it. It does not even have the key: it learns from the worker's heartbeat whether a model is connected.
 - **Worker** runs the harness and the agents. Several workers can run side by side.
+- **Reader** opens the uploaded files. They may be hostile, so it runs in a container without a network, keys or data. The worker hands each file over and gets the text back.
 - **Importer** checks the source on a schedule and stores new editions.
 - **PostgreSQL** is the only permanent store and also the queue: a worker takes a task by writing a time-limited lease into its row. If the worker dies, the lease runs out and another one continues.
 - **Redis** carries wake-up signals for live events and new tasks, rate limits and the worker's heartbeat. If it fails, nothing is lost and tasks still run, only with a delay of a few seconds.
+- **Proxy** (Traefik) is added on a server that others reach over the internet. It speaks HTTPS and limits each network address. The [deployment guide](deployment.md) explains it.
 
 The stack is the one you specified: Python 3.12, FastAPI, Pydantic, SQLAlchemy and Alembic, PyMuPDF and python-docx, Next.js with TypeScript and Tailwind, Docker Compose, pytest, Ruff and mypy. [Section 13](#13-main-decisions) explains the choices you left open.
 
@@ -241,11 +245,12 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 | Invented citation | Checked by code against retrieved evidence | Real citations altered on purpose; all are caught (`python -m app.evaluation citations`) |
 | Contract text reaching others | Approval for each exact text; masking of ID and business numbers, bank accounts, phones, emails and names | Synthetic contracts with known personal data |
 | Contract text in logs | Content by reference only | A unique marker in a contract is searched for in all logs, tables and files |
-| Harmful file | Type checked by content, limits on size, pages and unpacked size, parsing in a separate limited process, encrypted storage under random names, deletion after 30 days | A set of broken and hostile files |
+| Harmful file | Type checked by content, limits on size, pages and unpacked size, reading in a container of its own, encrypted storage under random names, deletion after 30 days | A set of broken and hostile files |
 | A text that is made to keep the worker busy | Every rule that reads foreign text needs time in proportion to its length. A worker that stands still for five minutes ends itself and is started again; after three times the task counts as failed | 34 hostile texts of up to 120,000 characters. For most of them the earlier rules needed more than half a minute, for some hours |
 | Access to another user's documents | Every query is limited to the owner; other people's documents look like they do not exist | Two users on every endpoint. A test fails if a new endpoint was not tried by a stranger |
 | Stolen session or forged request | Cookies that scripts cannot read, same-site rules, a request token, strong password hashing | Each rule was broken once on purpose, and a test noticed it |
-| Flooding and cost | Limits per user, per task and per day | Tests of each limit, with and without Redis. No load test yet |
+| Flooding and cost | Limits per user, per task and per day, and on a server also per network address | Tests of each limit, with and without Redis. No load test yet |
+| Loss of the server | Backups with checksums, which are brought back only as a whole and only with the right key | `deploy/check.py` loses an installation on purpose and brings it back |
 | Known weaknesses in packages | The CI compares all packages with the public lists | With every pull request |
 | Unsafe or invented content in a report | Links and article numbers only from our database, for the words of every agent; no raw HTML | Each field that a model can fill was tried with an invented article and with a link |
 
@@ -253,7 +258,7 @@ The [security review](security-review.md) of Phase 9 lists what was found and fi
 
 **Masking is not perfect.** It finds everything with a fixed form reliably (numbers, accounts, phones, emails), names and addresses less so. On sentences that the rules had never seen it found 16 of 23 names, most of them rare on purpose, and 2 of 4 addresses. The rules were extended after that, so today's higher numbers say less. That is why the user reads the exact text before it is sent.
 
-**The reading process is not a sandbox.** On Linux it has 1.5 GB of memory, one minute, no right to write files or to start other programs, and none of our settings or keys. It can still read what the worker can read, and it can use the network. On Windows, which is meant only for development, just the time is limited. A public installation should run it in a container of its own without a network.
+**Uploaded files are read in a container of their own.** A file that finds a weakness in the PDF reader and takes it over is locked in there: the container has no network, no keys and no data. Inside it, each file gets a process with 1.5 GB of memory, one minute, and no right to write files or to start other programs. The worker hands a file over through a socket in a shared folder and checks what comes back like any other untrusted input. Two risks remain. A reader that was taken over could change the text of files that it reads later. And all containers share the kernel of the server, so a weakness there would still help an attacker. Without Docker, which is meant only for development, the worker starts the reading process itself.
 
 **Before real users,** a lawyer has to look at two points. The Personal Data Law seems to require storage in Kazakhstan (art. 12), so production needs a server there. It also limits sending data abroad (art. 16), and the Claude API is abroad. In addition, Claude Opus 5.6 requires the provider to keep requests for 30 days.
 
@@ -354,6 +359,9 @@ What a model that obeys a contract could do is not measured here but tested: `te
 | Direct Messages API | The harness must control every call and approval | Managed Agents would replace the harness |
 | The page is a set of files that the API serves | One address, so no rules for other origins, and one process less to run and to protect | A server for Next.js, if pages must be found by search engines or be ready before scripts run |
 | Own sessions in PostgreSQL | They can be ended at once. A signed token stays valid until it runs out | Sign-in through a company's own directory (OpenID Connect), if a company uses the platform |
+| A socket between worker and reader | It works without any network, so the reader needs none. If the reader does not answer, the task waits and is tried again | gVisor or a virtual machine for each file, if strangers may upload files |
+| Traefik as the proxy | Its standard image can limit each network address and gets certificates by itself. It reads one file and needs no access to Docker | Caddy has the shorter configuration, but its standard image has no such limit |
+| Backups are plain files of `pg_dump` and `tar` | They can be read without this platform. They are brought back only into an empty installation, so nobody overwrites data by mistake | Continuous archiving of PostgreSQL, if losing a day of work is too much |
 | The queue is a lease on the task's row in PostgreSQL | One transaction stores a task and queues it, so none can get lost between two systems, and Redis may fail | The first plan was SAQ, a job queue on Redis. It could drop a job that was just being picked up. Reconsider a separate queue at hundreds of tasks per second |
 
 ## 14. Repository layout
@@ -363,6 +371,7 @@ This follows your suggested structure, with these changes:
 - `app/ports.py` holds the interfaces to the outside world, so the core never imports a database or an HTTP client.
 - `app/evaluation` holds the measurements, started with `python -m app.evaluation`. The data is outside the application, in `datasets/evaluation/`.
 - `web/` holds the page. `backend/scripts` holds tools for developers that are not part of the image.
+- `deploy/` holds the settings of the proxy, the script for backups, and `check.py`, which tries both.
 - `app/harness` contains the runtime and tool engine; `app/orchestration` contains planning, rework and the final gate. Folders appear when a phase fills them.
 
 ## 15. Known limits
@@ -374,4 +383,5 @@ This follows your suggested structure, with these changes:
 - If an agent names an article that nothing in the report cites, the reader sees a notice instead of the agent's sentence. The agent is not asked again. How often this would happen with a real model was never measured.
 - A law can apply to the past. Law 172-VIII of 15 March 2025, for example, changed five articles of the Civil Code from 1 January 2025. A question about February 2025 gets the text that was published at that time.
 - Scanned contracts are recognised and refused with an explanation. There is no text recognition in the first version.
+- Everything runs on one server. If it fails, the platform is away until a backup is brought back.
 - No lawyer has reviewed this design or any test data.
