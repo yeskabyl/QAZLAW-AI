@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.core.init_secrets import create_missing
+from app.core.init_secrets import create_missing, take_over
 from app.core.logs import JsonFormatter
 from app.core.settings import Settings, load_settings
 from app.schemas.base import Schema
@@ -74,6 +74,19 @@ def test_secrets_are_random_and_never_replaced(tmp_path: Path) -> None:
     assert key == (first / "qazlaw_encryption_key").read_text()
     if sys.platform != "win32":
         assert stat.S_IMODE((first / "qazlaw_encryption_key").stat().st_mode) == 0o400
+
+
+def test_the_key_of_an_earlier_installation_is_taken_over_only_into_an_empty_one(tmp_path: Path) -> None:
+    for nonsense in ("", "ключ", "c2hvcnQ=", KEY[:-4]):
+        with pytest.raises(ValueError, match="not an encryption key"):
+            take_over(tmp_path, nonsense)
+    assert list(tmp_path.iterdir()) == []
+    take_over(tmp_path, KEY)
+    assert create_missing(tmp_path) == ["qazlaw_database_password"]
+    take_over(tmp_path, KEY)  # once more does no harm
+    with pytest.raises(ValueError, match="another key"):
+        take_over(tmp_path, base64.urlsafe_b64encode(b"1" * 32).decode())
+    assert (tmp_path / "qazlaw_encryption_key").read_text() == KEY
 
 
 def _line(**changes: object) -> dict[str, object]:

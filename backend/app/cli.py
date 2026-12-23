@@ -17,7 +17,7 @@ from app.ports import SourceUnavailable, StoreUnavailable
 from app.security.passwords import SHORTEST, WeakPassword, hash_password
 from app.services.accounts import remove_user
 from app.services.laws import AlreadyImporting, open_importer
-from app.services.stores import open_accounts
+from app.services.stores import open_accounts, open_documents
 
 _USER_COMMANDS = {
     "add-user": "create an account; asks for its password",
@@ -68,6 +68,15 @@ async def show_laws() -> int:
     return 0
 
 
+async def check_contracts() -> int:
+    async with open_container(load_settings()) as container:
+        count, broken = await open_documents(container).check()
+    print(f"{count - len(broken)} of {count} contracts can be opened.")
+    for document_id in broken:
+        print(f"    not readable: {document_id}")
+    return 1 if broken else 0
+
+
 async def change_user(command: str, email: str, password_hash: str) -> bool:
     """``False``: there is no such user."""
     async with open_container(load_settings()) as container:
@@ -116,6 +125,9 @@ def _arguments() -> argparse.Namespace:
     laws.add_argument("acts", nargs="*", metavar="ACT_ID", help="only these acts, for example K1500000414")
     laws.add_argument("--no-history", action="store_true", help="only the current editions")
     commands.add_parser("laws", help="show what we have and what the last import said")
+    commands.add_parser(
+        "check-contracts", help="open every stored contract once, for example after a restore"
+    )
     for name, purpose in _USER_COMMANDS.items():
         commands.add_parser(name, help=purpose).add_argument("email", type=_email, metavar="EMAIL")
     return parser.parse_args()
@@ -137,6 +149,8 @@ def main() -> int:
                 return 1 if asyncio.run(import_laws(chosen, not arguments.no_history)) else 0
             case "laws":
                 return asyncio.run(show_laws())
+            case "check-contracts":
+                return asyncio.run(check_contracts())
             case command:
                 return _user_command(command, arguments.email)
     except ModelMissing as error:

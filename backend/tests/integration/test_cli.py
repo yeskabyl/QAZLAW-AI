@@ -94,3 +94,29 @@ async def test_an_unknown_user_is_reported(command: Command) -> None:
     for words, typed in (("disable-user", []), ("set-password", [PASSWORD] * 2), ("remove-user", [ADDRESS])):
         code, printed = await command(words, ADDRESS, typed=typed)
         assert (code, "no such user" in printed) == (1, True)
+
+
+async def test_contracts_that_cannot_be_opened_are_named(
+    container: Container, command: Command, tmp_path: Path
+) -> None:
+    """After a restore with another key, or without the files, this must not look like success."""
+    assert await command("check-contracts") == (0, "0 of 0 contracts can be opened.\n")
+    await command("add-user", ADDRESS, typed=[PASSWORD, PASSWORD])
+    user_id = await open_accounts(container).id_of(ADDRESS)
+    assert user_id
+    settings = container.settings.model_copy(update={"storage_dir": tmp_path})
+    here = Container(settings, container.engine, container.sessions, container.redis)
+    good, lost, file, clauses = [await accept(here, user_id, "a.docx", CONTRACT) for _ in range(4)]
+    for document in (good, clauses):
+        assert await open_documents(here).keep_parsed(document.document_id, b"invented clauses")
+    assert await command("check-contracts") == (0, "4 of 4 contracts can be opened.\n")
+    (tmp_path / f"{lost.document_id}.sealed").unlink()
+    (tmp_path / f"{file.document_id}.sealed").write_bytes(b"sealed with another key")
+    async with container.sessions.begin() as session:
+        spoil = text("UPDATE documents SET parsed_sealed = 'sealed with another key' WHERE id = :id")
+        await session.execute(spoil, {"id": clauses.document_id})
+    code, printed = await command("check-contracts")
+    assert (code, printed.splitlines()[0]) == (1, "1 of 4 contracts can be opened.")
+    assert good.document_id not in printed
+    for document in (lost, file, clauses):
+        assert document.document_id in printed

@@ -18,7 +18,7 @@ from app.database.models import Document
 from app.database.tasks import transaction
 from app.documents.files import FileKind
 from app.schemas.base import NonEmpty, Schema
-from app.security.crypto import Cipher
+from app.security.crypto import Cipher, Unreadable
 
 _SUFFIX, _HALF = ".sealed", ".half"
 _FORGOTTEN_AFTER = timedelta(hours=1)  # a file without a row may belong to an upload that still runs
@@ -140,6 +140,21 @@ class PostgresDocuments:
         await asyncio.to_thread(self._remove, [self._path(key) for key in expired])
         await asyncio.to_thread(self._remove, self._forgotten(known, now - _FORGOTTEN_AFTER))
         return len(expired)
+
+    async def check(self) -> tuple[int, Sequence[str]]:
+        """Open every contract once. Returns how many there are and the IDs of those that cannot be opened."""
+        async with transaction(self._sessions) as session:
+            every = [str(key) for key in await session.scalars(select(Document.id).order_by(Document.id))]
+        broken = []
+        for document_id in every:
+            try:
+                readable = await self.file(document_id) is not None
+                await self.parsed(document_id)
+            except Unreadable:
+                readable = False
+            if not readable:
+                broken.append(document_id)
+        return len(every), broken
 
     def _forgotten(self, known: set[Path], older_than: datetime) -> Iterator[Path]:
         for path in self._folder.glob("*"):

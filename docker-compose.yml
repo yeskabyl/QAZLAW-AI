@@ -153,6 +153,28 @@ services:
       start_period: 40s
       start_interval: 3s
 
+  # docker compose run --rm backup [save | list | restore NAME]
+  backup:
+    image: pgvector/pgvector:pg18
+    profiles: [tools] # does not start with the others
+    entrypoint: [bash, /srv/backup.sh]
+    environment:
+      PGHOST: postgres
+      PGUSER: qazlaw
+      PGDATABASE: qazlaw
+      KEEP_DAYS: ${QAZLAW_BACKUP_DAYS:-14}
+    volumes:
+      - secrets:/run/qazlaw:ro
+      - documents:/data/documents
+      - ./deploy/backup.sh:/srv/backup.sh:ro
+      - ${QAZLAW_BACKUP_DIR:-./backups}:/backups
+    networks: [back]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, CHOWN, FOWNER] # to read and restore the files of another user
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
 volumes:
   secrets:
   database:

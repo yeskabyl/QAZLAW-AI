@@ -20,3 +20,6 @@ next-env.d.ts
 # Local data: uploads, downloaded acts, models
 /data/
 /models/
+
+# What docker compose run --rm backup has saved
+/backups/
