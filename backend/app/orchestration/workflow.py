@@ -75,7 +75,7 @@ READING = PlanStep(
     objective="Read the file, split it into clauses and hide personal data.",
 )
 _FOUND_WITHOUT_ANALYSIS = 6
-_FOUND_FOR_A_CLAUSE = 2
+_FOUND_FOR_A_CLAUSE = 3
 _SEARCHED_CHARS = 1_500  # of a clause
 
 

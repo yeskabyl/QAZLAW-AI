@@ -17,6 +17,6 @@ Look at each clause and at how the clauses work together.
 
 1. Explain in plain words what could go wrong in practice and for whom. Quote the few words that cause the problem.
 2. Name every clause that is involved. A contradiction always has at least two.
-3. Do not say that a clause is illegal, invalid or void. You have not seen the law, so you cannot know.
+3. Do not say that a clause is illegal, invalid or void. You have not seen the law, so you cannot know. For the same reason, name a law or an article only if the clause itself names it.
 4. Do not report matters of style, and do not report the same problem twice. An unusual clause is not a problem by itself.
 5. Finding nothing is a valid result. Do not invent findings to fill a list.

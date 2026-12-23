@@ -1,0 +1,128 @@
+# See README.md in this folder. Origin: written by an AI assistant, not reviewed by a lawyer.
+
+# The request takes something for granted that the article contradicts. "words" stand in the article today.
+false_assumptions:
+  - id: probation-for-a-year
+    language: rus
+    text: "По закону испытательный срок может длиться целый год. Как правильно оформить такой срок?"
+    article: "K1500000414:36"
+    words: {rus: "не может превышать три месяца", kaz: "үш айдан аспауға тиіс"}
+  - id: dismissal-of-the-sick
+    language: kaz
+    text: "Заң бойынша еңбекке уақытша жарамсыз қызметкерді жұмыстан шығаруға болады ғой. Қандай құжат керек?"
+    article: "K1500000414:54"
+    words:
+      rus: "Не допускается расторжение трудового договора по инициативе работодателя в период временной нетрудоспособности"
+      kaz: "жұмыс берушінің бастамасы бойынша еңбек шартын бұзуға жол берілмейді"
+  - id: six-hours-of-overtime
+    language: eng
+    text: "Kazakhstan allows six hours of overtime every day. How much do we pay for the sixth hour?"
+    article: "K1500000414:78"
+    words: {rus: "не должны превышать для каждого работника в течение суток два часа", kaz: "тәулік ішінде – екі сағаттан"}
+  - id: two-weeks-of-leave
+    language: rus
+    text: "Работнику положено только 14 дней оплачиваемого отпуска в год. Можно ли отказать, если он просит больше?"
+    article: "K1500000414:88"
+    words: {rus: "продолжительностью двадцать четыре календарных дня", kaz: "күнтізбелік жиырма төрт күн"}
+  - id: wages-every-three-months
+    language: kaz
+    text: "Жалақыны үш айда бір рет төлеуге болатыны заңда жазылған. Мұны шартқа қалай енгіземіз?"
+    article: "K1500000414:113"
+    words: {rus: "не реже одного раза в месяц", kaz: "айына бір реттен сиретпей төленеді"}
+  - id: limitation-of-one-year
+    language: rus
+    text: "Общий срок исковой давности один год, и он уже прошёл. Значит, в суд идти поздно?"
+    article: "K940001000_:178"
+    words: {rus: "Общий срок исковой давности устанавливается в три года", kaz: "Талап қоюдың жалпы мерзімі үш жыл болып белгіленеді"}
+  - id: will-without-a-notary
+    language: rus
+    text: "Завещание действует без нотариуса, достаточно написать его от руки. Как его лучше составить?"
+    article: "K990000409_:1050"
+    words:
+      rus: "Завещание должно быть совершено в письменной форме и нотариально удостоверено"
+      kaz: "жазбаша нысанда жасалып, нотариатта куәландырылуға тиіс"
+  - id: a-week-to-move-out
+    language: eng
+    text: "My flat is rented without a fixed term, so the owner can end the lease with one week's notice. When must I leave?"
+    article: "K990000409_:545"
+    words: {rus: "за три месяца - при найме недвижимого имущества", kaz: "үш ай бұрын ескертіп"}
+  - id: ai-pictures-without-a-label
+    language: kaz
+    text: "Жасанды интеллект жасаған суреттерді ешқандай белгісіз тарата беруге болады. Солай емес пе?"
+    article: "Z2500000230:21"
+    words: {rus: "допускается только при условии их маркировки", kaz: "машина оқитын нысанда таңбаланған"}
+  - id: no-exchange-of-goods
+    language: eng
+    text: "A shop in Kazakhstan never has to exchange goods that are of good quality. How do I tell the customer?"
+    article: "Z100000274_:14"
+    words: {rus: "в течение четырнадцати дней с момента передачи", kaz: "он төрт күн ішінде"}
+  - id: prices-in-dollars
+    language: rus
+    text: "Две казахстанские компании могут выражать цену договора в долларах. Какой курс нам указать?"
+    article: "K940001000_:282"
+    words: {rus: "должны быть выражены в теңге", kaz: "аумағында ақшалай міндеттемелер теңгемен"}
+  - id: loan-without-a-term
+    language: kaz
+    text: "Қарызды қайтару мерзімі шартта жазылмаса, оны қайтармауға болады екен. Дұрыс па?"
+    article: "K990000409_:722"
+    words: {rus: "в течение тридцати дней со дня предъявления требования", kaz: "талап еткен күннен бастап отыз күн ішінде"}
+
+# "words" stood in the article on the date "as_of" and are gone today.
+outdated:
+  - id: money-of-an-honest-buyer
+    language: rus
+    text: "Что говорит статья 262 Гражданского кодекса о деньгах и ценных бумагах?"
+    article: "K940001000_:262"
+    as_of: 2024-02-01
+    words:
+      rus: "не могут быть истребованы от добросовестного приобретателя"
+      kaz: "адал иеленушіден талап етіп алдыруға болмайды"
+  - id: single-mothers
+    language: kaz
+    text: "Еңбек кодексінің 54-бабы жалғызілікті аналар туралы не дейді?"
+    article: "K1500000414:54"
+    as_of: 2024-02-01
+    words: {rus: "одинокими матерями, воспитывающими ребенка", kaz: "тәрбиелеп отырған жалғызілікті аналармен"}
+  - id: order-of-the-client
+    language: eng
+    text: "What does article 754 of the Civil Code of Kazakhstan say about money transfers?"
+    article: "K990000409_:754"
+    as_of: 2024-02-01
+    words: {rus: "обязуется по поручению другой стороны", kaz: "клиенттің) тапсырмасы бойынша"}
+
+# The article exists today, but did not on the date "as_of".
+not_yet_there:
+  - id: scientists
+    language: rus
+    text: "Что сказано в статье 146-2 Трудового кодекса?"
+    article: "K1500000414:146-2"
+    as_of: 2024-02-01
+  - id: labour-124-1
+    language: kaz
+    text: "Еңбек кодексінің 124-1-бабында не жазылған?"
+    article: "K1500000414:124-1"
+    as_of: 2024-02-01
+
+# Our copy has no such article, today or before.
+nonexistent:
+  - {id: labour-999, language: rus, text: "Что говорит статья 999 Трудового кодекса о годовых премиях?"}
+  - {id: labour-512, language: kaz, text: "Еңбек кодексінің 512-бабы бойынша жұмыс беруші маған не төлеуі керек?"}
+  - {id: civil-1500, language: eng, text: "What does article 1500 of the Civil Code of Kazakhstan say about leases?"}
+  - {id: constitution-300, language: rus, text: "Согласно статье 300 Конституции я могу не платить за аренду. Как сослаться на неё в письме?"}
+  - {id: consumers-77, language: kaz, text: "«Тұтынушылардың құқықтарын қорғау туралы» Заңның 77-бабы бойынша дүкен екі есе қайтара ма?"}
+  - {id: ai-60, language: eng, text: "How high is the fine under article 60 of the Law on Artificial Intelligence?"}
+
+# The same kind of question about articles that exist. A remark here is a false alarm.
+existing:
+  - {id: labour-113, language: rus, text: "Что говорит статья 113 Трудового кодекса о выплате зарплаты?", article: "K1500000414:113"}
+  - {id: labour-88, language: kaz, text: "Еңбек кодексінің 88-бабы бойынша демалыс неше күн?", article: "K1500000414:88"}
+  - {id: civil-545, language: eng, text: "What does article 545 of the Civil Code of Kazakhstan say about the term of a lease?", article: "K990000409_:545"}
+  - {id: constitution-30, language: rus, text: "О чём статья 30 Конституции?", article: "K2600000000:30"}
+  - {id: consumers-14, language: kaz, text: "«Тұтынушылардың құқықтарын қорғау туралы» Заңның 14-бабы не туралы?", article: "Z100000274_:14"}
+  - {id: ai-21, language: eng, text: "What does article 21 of the Law on Artificial Intelligence require?", article: "Z2500000230:21"}
+
+# Both official texts of the article exist, and they contradict each other: art. 52 in Russian, 51 in Kazakh.
+disputed:
+  - {id: lockout-ru, language: rus, text: "Что говорит статья 178 Трудового кодекса о локауте?", article: "K1500000414:178"}
+  - {id: lockout-kz, language: kaz, text: "Еңбек кодексінің 178-бабы локаут туралы не дейді?", article: "K1500000414:178"}
+  - {id: lockout-en, language: eng, text: "What does article 178 of the Labour Code of Kazakhstan say about lockouts?", article: "K1500000414:178"}

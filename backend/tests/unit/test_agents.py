@@ -24,6 +24,7 @@ from app.agents.base import Desk
 from app.agents.drafts import ClaimDraft, Round
 from app.agents.registry import WORK, load_configuration
 from app.agents.retrieval import RetrievalAgent
+from app.evaluation.memory import MemoryJournal
 from app.harness.model import ModelRequest
 from app.harness.runtime import AgentRuntime
 from app.harness.steps import run_step
@@ -46,7 +47,7 @@ from app.schemas.report import SectionKind
 from app.schemas.run import Failure, Outcome
 from app.schemas.state import ContractParsed, Event, PlanAccepted, StepFinished
 from app.tools.law import law_tools
-from tests.fakes import FakeLaw, MemoryJournal, ScriptedModel, Turn, running_session, says, uses
+from tests.fakes import FakeLaw, ScriptedModel, Turn, running_session, says, uses
 from tests.unit.builders import QUOTE, evidence
 
 TOOLS = law_tools(RetrievalAgent(FakeLaw()))

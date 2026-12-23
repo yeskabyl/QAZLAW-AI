@@ -249,6 +249,11 @@ class AgentRuntime:
     async def _use_tool(
         self, agent: AgentSpec, call: BetaToolUseBlock, session: TaskSession, meter: Meter, span: OpenSpan
     ) -> tuple[BetaToolResultBlockParam, bool]:
+        if not agent.tools:
+            # No limit was reached: this agent never had a tool. The attempt belongs into the trace, because
+            # it can be the first sign of a command in a document.
+            refusal = await self._tools.call(agent, call.name, call.input, session, span)
+            return _tool_result(call, refusal.text, failed=True), True
         text, failed, within_limit = NO_TOOL_CALLS_LEFT, True, True
         try:
             with meter.reserve(Usage(tool_calls=1)) as reservation:
@@ -259,13 +264,11 @@ class AgentRuntime:
             if error.limits != ("tool_calls",):
                 raise
             within_limit = False
-        answer: BetaToolResultBlockParam = {
-            "type": "tool_result",
-            "tool_use_id": call.id,
-            "content": text,
-            "is_error": failed,
-        }
-        return answer, within_limit
+        return _tool_result(call, text, failed), within_limit
+
+
+def _tool_result(call: BetaToolUseBlock, text: str, failed: bool) -> BetaToolResultBlockParam:
+    return {"type": "tool_result", "tool_use_id": call.id, "content": text, "is_error": failed}
 
 
 def _read[Out: BaseModel](

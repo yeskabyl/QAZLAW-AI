@@ -1,11 +1,10 @@
-"""Stand-ins for the model, the database and the trace.
+"""Stand-ins for the model and the law. Those for the tasks and the trace are in ``app/evaluation/memory.py``.
 
 ``ScriptedModel`` plays a model from a script. It also checks every request the way the API would, so a
 test fails if the runtime edits the history or leaves a tool call without an answer.
 """
 
 import asyncio
-import hashlib
 import json
 from collections.abc import Callable, Iterable, Sequence
 from datetime import date
@@ -15,24 +14,17 @@ from typing import Any
 from anthropic.types.beta import BetaMessage, BetaMessageParam
 from pydantic import BaseModel
 
-from app.harness.contracts import AgentMessage, RetrievalQuery, TraceSpan
+from app.evaluation.memory import MemoryJournal, MemoryStore
+from app.harness.contracts import RetrievalQuery
 from app.harness.limits import Meter
 from app.harness.model import ModelRequest
 from app.harness.session import TaskSession
-from app.ports import ConcurrentWrite, ContractRejected, CoveredAct
+from app.ports import ContractRejected, CoveredAct
 from app.schemas.base import Language
 from app.schemas.contract import ParsedContract, Rejection
 from app.schemas.legal import Evidence, SearchHit
 from app.schemas.run import Budget
-from app.schemas.state import (
-    RUNTIME,
-    RecordedEvent,
-    StatusChanged,
-    TaskRequest,
-    TaskState,
-    TaskStatus,
-    replay,
-)
+from app.schemas.state import RUNTIME, RecordedEvent, StatusChanged, TaskRequest, TaskStatus
 from tests.unit.builders import NOW, TODAY
 
 AMPLE = Budget(
@@ -107,7 +99,8 @@ class ScriptedModel:
             assert asked == answered, "every tool call needs exactly one answer"
         history = [json.dumps(item, sort_keys=True, default=str) for item in messages]
         key = request.system + history[0]
-        known = self._histories.get(key, [])
+        # A single message begins a new conversation. Another round of a step can begin with the same words.
+        known = self._histories.get(key, []) if len(history) > 1 else []
         assert history[: len(known)] == known, "the history was edited"
         self._histories[key] = history
 
@@ -124,47 +117,6 @@ def _plain(item: BetaMessageParam) -> dict[str, Any]:
 
 def _blocks(item: dict[str, Any]) -> list[dict[str, Any]]:
     return item["content"] if isinstance(item["content"], list) else []
-
-
-class MemoryStore:
-    def __init__(self, request: TaskRequest | None = None) -> None:
-        self.request = request or question()
-        self.log: list[RecordedEvent] = []
-
-    async def create(self, task_id: str, owner_id: str, request: TaskRequest) -> None:
-        raise NotImplementedError
-
-    async def load(self, task_id: str) -> TaskState:
-        return replay(TaskState(task_id=task_id, request=self.request), self.log)
-
-    async def append(self, events: Sequence[RecordedEvent]) -> None:
-        if events[0].seq != len(self.log) + 1:
-            raise ConcurrentWrite
-        self.log.extend(events)
-
-    async def events(self, task_id: str, after: int = 0) -> Sequence[RecordedEvent]:
-        return self.log[after:]
-
-
-class MemoryJournal:
-    def __init__(self) -> None:
-        self.spans: list[TraceSpan] = []
-        self.messages: list[AgentMessage] = []
-        self.contents: dict[str, str] = {}
-
-    async def record_span(self, span: TraceSpan) -> None:
-        self.spans.append(span)
-
-    async def record_message(self, message: AgentMessage) -> None:
-        self.messages.append(message)
-
-    async def keep(self, task_id: str, content: str) -> str:
-        ref = hashlib.sha256(content.encode()).hexdigest()
-        self.contents[ref] = content
-        return ref
-
-    def of_kind(self, kind: str) -> list[TraceSpan]:
-        return [span for span in self.spans if span.kind == kind]
 
 
 class FakeLaw:
@@ -223,7 +175,7 @@ async def running_session(
     budget: Budget = AMPLE, events: Iterable[RecordedEvent] = (), request: TaskRequest | None = None
 ) -> tuple[TaskSession, MemoryStore, MemoryJournal]:
     """A task that a worker has just started."""
-    store, journal = MemoryStore(request), MemoryJournal()
+    store, journal = MemoryStore(request or question()), MemoryJournal()
     store.log.extend(events)
     state = await store.load("t1")
     session = TaskSession(state, store, journal, Meter(budget, used=state.used), clock=lambda: NOW)

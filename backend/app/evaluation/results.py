@@ -15,6 +15,7 @@ class Origin(StrEnum):
     LAW = "drawn from the imported legislation by code"
     AI = "written by an AI assistant, not reviewed by a lawyer"
     INVENTED = "invented for the test"
+    SOURCE = "read from the official site during the measurement"
 
 
 class Result(Schema):

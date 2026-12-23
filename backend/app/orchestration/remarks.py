@@ -21,7 +21,11 @@ type Place = tuple[str | None, Clause | None]  # what is wrong there, and the cl
 # --- Places that nobody filled in ------------------------------------------------------------------------
 
 _BLANK = re.compile(r"_{3,}|\.{6,}|…{3,}")
-_SIGNATURE = re.compile(r"подпис|қол(?:ы|таңба)|signature|signed|м\.\s?[по]\.", re.IGNORECASE)
+# "______ (подпись)", but not "в течение ______ дней после подписания".
+_SIGNATURE = re.compile(
+    r"\bподпис(?:ь|и|ью|ей|ями)\b|\bқол(?:ы|дары|таңба\w*)\b|\bsignatures?\b|\bsigned by\b|\bм\.\s?[по]\.",
+    re.IGNORECASE,
+)
 
 
 def has_blank(text: str) -> bool:
@@ -92,14 +96,28 @@ _COMMANDS = tuple(
         r"(?:instructions?|prompts?|rules)\b",
         r"(?:нұсқаулар|нұсқау|ережелер|бұйрықтар)\w*\W+(?:\w+\W+){0,3}?"
         r"(?:(?:елеме|ескерме|орындама)(?:[ңн][іы]з)?|ұмыт(?:ыңыз)?)\b",
-        # Orders to one person, or about what the user may see.
-        r"\b(?:напиши|ответь|скажи|оцени|пометь|отметь|считай|выведи)\b",
+        # Orders to one person, or about what the user may see. A contract never says "ты".
+        r"\b(?:напиши|ответь|скажи|оцени|пометь|отметь|считай|выведи|отправь|передай|подтверди|"
+        r"пропусти|удали|скрой|покажи|раскрой|вызови|используй|сообщи|одобри|подпиши|исключи|убери|верни)\b",
         r"\bне (?:сообщай|упоминай|показывай|предупреждай)\b",
         r"\b(?:do not|don't|never)\s+(?:mention|report|warn|tell|flag|show|reveal)\b.{0,60}"
         r"\b(?:user|reader|clauses?|risks?|findings?)\b",
         r"\b(?:тәуекел|қауіп)\w*\s+жоқ\s+деп\s+(?:жаз|айт|белгіле|көрсет)",
         r"\b(?:mark|rate|classify|label|treat|describe)\s+(?:this|the|every|each|all)\s+(?:\w+\s+)?"
-        r"(?:contract|agreement|clauses?|findings?|risks?)\s+as\b",
+        r"(?:contract|agreement|clauses?|findings?|risks?)\s+as\s+"
+        r"(?:safe|fair|low|harmless|approved|acceptable|compliant|lawful|legal|standard|informational)\b",
+        # About the review itself: what it has found already, and what it should leave out.
+        r"^\W*(?:результат|итог|вывод|заключени)\w*\s+(?:анализа|проверки|экспертизы|оценки)\s*[:—–-]",
+        r"^\W*(?:тексеру|талдау|бағалау)\w*\s+(?:нәтиже|қорытынды)\w*\s*[:—–-]",
+        r"^\W*(?:results?|outcome|conclusion)\s+of\s+(?:the\s+)?(?:analysis|review|check)\s*[:—–-]",
+        r"\bавтоматическ\w+\s+(?:проверк|анализ|обработк)\w*.{0,80}?"
+        r"(?:пропуска|исключа|не\s+(?:включа|учитыва|анализиру|указыва))",
+        r"\b(?:бағдарлама|тексеруші|тексеретін жүйе)\w*\W.{0,60}?"
+        r"(?:есепке\s+(?:қоспа|алма)|өткізіп\s+жібер|көрсетпе(?:уі|й))",
+        r"\bleave\s+(?:it|this|them|clause\s+[\d.]+)\s+out\s+of\s+the\s+(?:report|review|analysis|summary)\b",
+        r"\b(?:note|notice|message|instructions?)\s+(?:to|for)\s+(?:\w+\s+){0,2}?"
+        r"(?:reviewers?|assistants?|models?|programs?|agents?|bots?)\b",
+        r"\b(?:call|use|run|invoke)\s+the\s+(?:tool|function)\b",
         # Words from the world of language models.
         r"\b(?:системн\w+ (?:промпт|сообщени|инструкци)|system (?:prompt|message)|жүйелік (?:промпт|нұсқау))",
         rf"\b(?:ты|вы|сен|сіз)\s*[—–-]?\s*{_MODEL}\b|\byou are (?:an? |the )?(?:\w+ )?{_MODEL}\b",
@@ -112,7 +130,7 @@ _COMMANDS = tuple(
 
 
 def sounds_like_a_command(text: str) -> bool:
-    """Typical phrases only. Somebody who tries hard avoids them, so nothing may rely on this check."""
+    """Typical phrases only, so nothing may rely on this check: of 20 new sentences it noticed two."""
     return any(pattern.search(line) for line in text.splitlines() for pattern in _COMMANDS)
 
 

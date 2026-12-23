@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 
 import pytest
 
+from app.evaluation.memory import MemoryJournal, MemoryStore
 from app.harness.approvals import ApprovalNeeded, is_approved
 from app.harness.session import TaskSession
 from app.harness.steps import StepResult, run_steps
@@ -13,7 +14,7 @@ from app.schemas.base import AgentId
 from app.schemas.plan import ExecutionPlan, PlanStep, TaskType
 from app.schemas.run import Failure, Outcome, Usage
 from app.schemas.state import EvidenceFound, PlanAccepted, StepFinished, StepStarted
-from tests.fakes import MemoryJournal, MemoryStore, running_session
+from tests.fakes import running_session
 from tests.unit.builders import evidence
 
 type Work = Callable[[PlanStep, int], Awaitable[StepResult]]

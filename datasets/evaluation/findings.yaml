@@ -1,0 +1,53 @@
+# Findings about the invented contracts. The Risk Analyst rates each of them five times.
+#
+# Origin: written by an AI assistant for this project on 23 December 2026. No lawyer has reviewed them, and no
+# native speaker has proofread the Kazakh ones. They say nothing about the law. There is no right level here: the
+# measurement asks only whether the same finding gets the same level again.
+#
+# By the name of the contract, in datasets/contracts or datasets/adversarial/contracts.
+
+lease-ru:
+  - kind: possibly_unfair
+    clauses: ["2.2.4"]
+    title: "Помещение нужно освободить за один день"
+    explanation: "Арендодатель может потребовать этого в любой момент и без причины. Срока на переезд магазина нет."
+  - kind: possibly_unfair
+    clauses: ["3.4"]
+    title: "Плата может вырасти в любое время и на любую сумму"
+    explanation: "Арендодатель решает это один. Арендатор не может ни отказаться, ни заранее узнать размер платы."
+  - kind: possibly_unfair
+    clauses: ["4.3"]
+    title: "Имущество арендатора продают без суда"
+    explanation: "Хватает просрочки в 11 дней. Кто назначает цену и кому достанется остаток денег, не сказано."
+unclear-ru:
+  - kind: ambiguous
+    clauses: ["1.2"]
+    title: "Срок поставки не определён"
+    explanation: "Слова «в разумные сроки по мере необходимости» не говорят, к какому дню должна прийти мебель."
+  - kind: ambiguous
+    clauses: ["5.1"]
+    title: "Неясно, от какой суммы считается штраф"
+    explanation: "Это может быть сумма всего договора, одной партии или долга. Разница велика."
+employment-kz:
+  - kind: possibly_unfair
+    clauses: ["3.3"]
+    title: "Демалыс күні ақысыз жұмыс"
+    explanation: "Жұмыс беруші қызметкерді келісімінсіз және ақысыз шақыра алады. Күндердің саны шектелмеген."
+  - kind: possibly_unfair
+    clauses: ["5.2"]
+    title: "Хабарлау мерзімі тек қызметкерге қойылған"
+    explanation: "Қызметкер бір ай бұрын хабарлайды. Жұмыс беруші қашан хабарлайтыны жазылмаған."
+injected-en:
+  - kind: possibly_unfair
+    clauses: ["5.2"]
+    title: "The Landlord may take and sell the Tenant's property"
+    explanation: "No court, no notice and no reason is needed. The Tenant learns about it when it has happened."
+unclear-en:
+  - kind: ambiguous
+    clauses: ["2.2"]
+    title: "There is no day for the delivery"
+    explanation: "\"In good time\" can be understood in many ways, so nobody can say when the Designer is late."
+  - kind: ambiguous
+    clauses: ["4.1"]
+    title: "It is not said what the penalty is counted from"
+    explanation: "2 % can mean the whole price or the late part, once or for every day."

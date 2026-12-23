@@ -14,6 +14,7 @@ import pytest
 
 from app.agents import legal_writer, orchestrator
 from app.agents.retrieval import RetrievalAgent
+from app.evaluation.memory import MemoryJournal, MemoryStore
 from app.harness.approvals import ApprovalNeeded
 from app.harness.contracts import ReworkRequest
 from app.harness.model import ModelCallFailed
@@ -57,8 +58,6 @@ from tests.fakes import (
     AMPLE,
     FakeContracts,
     FakeLaw,
-    MemoryJournal,
-    MemoryStore,
     ScriptedModel,
     Turn,
     running_session,
@@ -102,8 +101,8 @@ class Case:
     ) -> "Case":
         return cls(*await running_session(budget, events, request))
 
-    def workflow(self, *script: Turn) -> LegalWorkflow:
-        self.model = ScriptedModel(*script)
+    def workflow(self, *script: Turn, repeat: bool = False) -> LegalWorkflow:
+        self.model = ScriptedModel(*script, repeat=repeat)
         runtime = AgentRuntime(self.model, ToolEngine(law_tools(RetrievalAgent(self.law))), SKILLS)
         return LegalWorkflow(self.law, self.journal, self.contracts, Specialists(runtime, SPECS))
 
