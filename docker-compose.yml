@@ -16,6 +16,8 @@ x-backend: &backend
     QAZLAW_STORAGE_DIR: /data/documents
     QAZLAW_EMBEDDING_DIR: /models/bge-m3
     QAZLAW_COOKIE_SECURE: ${QAZLAW_COOKIE_SECURE:-false} # http://localhost has no TLS
+    QAZLAW_LAW_REFRESH_HOURS: ${QAZLAW_LAW_REFRESH_HOURS:-24}
+    QAZLAW_USER_AGENT: ${QAZLAW_USER_AGENT:-legal-research-importer/0.1}
     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   volumes: &volumes
     - secrets:/run/qazlaw:ro

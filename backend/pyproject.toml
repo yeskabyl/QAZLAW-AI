@@ -59,6 +59,9 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 # Cyrillic letters in legal text and in regular expressions are intended.
 ignore = ["RUF001", "RUF002", "RUF003"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/unit/test_notices.py" = ["E501"]  # quotes from the source stay in one piece
+
 [tool.mypy]
 python_version = "3.12"
 strict = true

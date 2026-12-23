@@ -71,7 +71,7 @@ The same path, with these additions:
 
 ### When conclusions conflict
 
-- **Agents disagree:** the Fact Checker marks claims that cannot both be true and sends them back with the conflict described. The Orchestrator decides whether another round is worth it, within the limit of two. If the conflict remains, the report shows both claims as disputed. The system never picks a winner silently.
+- **Agents disagree:** the Fact Checker marks claims that cannot both be true and sends them back with the conflict described. Code decides whether there is another round: as long as a claim has problems and fewer than two rounds were used. If the conflict remains, the report shows both claims as disputed. The system never picks a winner silently.
 - **Two laws disagree:** art. 12 of the Law "On Legal Acts" gives the order: the higher act wins, a code prevails over an ordinary law until the code itself is amended, and within one level the act that started to apply later wins. Code can work this out from the type and dates of each act. The result is still shown as an interpretation, with art. 12 as its basis.
 
 ## 5. Agents
@@ -152,7 +152,7 @@ A skill cannot give an agent a tool it is not allowed to use. Product skills liv
 
 **Other sources:** gov.kz and the Reference Control Bank can be added later behind the same interface (`LegalSource`). The first version uses only Adilet.
 
-**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. Phase 4 imports current editions of all twelve acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed.
+**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. We import the current editions of thirteen acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed.
 
 **Chunks:** an article of up to 2,000 characters is one chunk. A longer one is cut at its numbered paragraphs, and each piece keeps the article title.
 
@@ -280,9 +280,10 @@ This follows your suggested structure, with three changes:
 
 ## 15. Known limits
 
-- The index covers twelve acts. Ministerial orders, court practice and Constitutional Court rulings are missing. The report says so.
+- The index covers thirteen acts. Ministerial orders, court practice and Constitutional Court rulings are missing. The report says so.
 - "In force" is not "applicable". Under art. 96 of the 2026 Constitution, older laws apply only as far as they do not contradict it.
 - If search misses an article, no check notices it. Searching in two languages and listing open points reduces this but does not remove it.
-- Kazakh and Russian texts of an article are not compared with each other.
+- The wording of the Kazakh and Russian texts of an article is not compared. The importer compares only which articles exist and which conditions the publisher attaches.
+- A law can apply to the past. Law 172-VIII of 15 March 2025, for example, changed five articles of the Civil Code from 1 January 2025. A question about February 2025 gets the text that was published at that time.
 - Scanned contracts are recognised and refused with an explanation. There is no text recognition in the first version.
 - No lawyer has reviewed this design or any test data.

@@ -14,9 +14,9 @@ Docker Compose (PostgreSQL 18 with pgvector on port 5433, Redis, API, worker), s
 
 Done when:
 
-- [ ] a fresh clone starts with one command and every health check is green;
+- [x] a fresh clone starts with one command and every health check is green;
 - [x] migrations run up and down on an empty database;
-- [ ] tests run against a real PostgreSQL, locally and in CI;
+- [x] tests run against a real PostgreSQL, locally and in CI;
 - [x] a missing or invalid setting stops the start with a clear message;
 - [x] a scan finds no secrets in the repository.
 
@@ -47,23 +47,23 @@ Done when:
 
 ### Phase 4: Legal knowledge import
 
-Twelve acts in Kazakh and Russian: current editions, plus editions since January 2024 for the Civil and Labour Codes.
+Thirteen acts in Kazakh and Russian: current editions, plus editions since January 2024 for the Civil and Labour Codes.
 
 Done when:
 
-- [ ] every article number is present or explained, including Civil Code art. 147;
-- [ ] every article is linked to its section and chapter, and every chapter number is present or explained;
-- [ ] every publisher notice is classified, and all are checked by hand;
-- [ ] a second import creates no new embeddings;
-- [ ] the edition rule holds on at least five acts;
-- [ ] the date when each act started to apply is taken from its text and checked by hand;
-- [ ] a broken or changed page stops the import and leaves the old edition in place.
+- [x] every article number is present or explained, including Civil Code art. 147;
+- [x] every article is linked to its section and chapter, and every chapter number is present or explained;
+- [x] every publisher notice is classified, and all are checked by hand (the Kazakh ones by comparing them with the Russian ones);
+- [x] a second import creates no new embeddings;
+- [x] the edition rule is tested on at least five acts. It turned out to have exceptions, which the importer now marks;
+- [x] the date when each act started to apply is checked by hand and, where the act states it, taken from its text;
+- [x] a broken or changed page stops the import and leaves the old edition in place.
 
 ### Phase 5: Search and citation checks
 
 Done when:
 
-- [ ] across all twelve acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries;
+- [ ] across all thirteen acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries;
 - [ ] a first golden set exists: at least 30 questions, each with the articles that a correct answer must cite, and a note of who wrote and checked it;
 - [ ] hybrid search is at least as good as vectors alone for every language pair, also on questions with rare terms and numbers. The usual combination failed this in a first test (see the architecture, section 8);
 - [ ] all deliberately invented citations (wrong article, changed number, wrong edition, made-up quote) are caught by code.

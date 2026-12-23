@@ -9,6 +9,7 @@ from app.core.container import open_container
 from app.core.heartbeat import beat
 from app.core.logs import configure_logging
 from app.core.settings import load_settings
+from app.services.laws import keep_fresh
 
 log = logging.getLogger(__name__)
 
@@ -20,14 +21,14 @@ async def main() -> None:
             asyncio.get_running_loop().add_signal_handler(name, stop.set)
 
     async with open_container(load_settings()) as container:
-        heartbeat = asyncio.create_task(beat(container.redis))
+        jobs = [asyncio.create_task(beat(container.redis)), asyncio.create_task(keep_fresh(container))]
         log.info("worker_started")
         try:
             await stop.wait()
         finally:
-            heartbeat.cancel()
-            with suppress(asyncio.CancelledError):
-                await heartbeat
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
             log.info("worker_stopped")
 
 
