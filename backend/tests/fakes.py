@@ -126,14 +126,15 @@ def _blocks(item: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self, request: TaskRequest | None = None) -> None:
+        self.request = request or question()
         self.log: list[RecordedEvent] = []
 
     async def create(self, task_id: str, owner_id: str, request: TaskRequest) -> None:
         raise NotImplementedError
 
     async def load(self, task_id: str) -> TaskState:
-        return replay(TaskState(task_id=task_id, request=question()), self.log)
+        return replay(TaskState(task_id=task_id, request=self.request), self.log)
 
     async def append(self, events: Sequence[RecordedEvent]) -> None:
         if events[0].seq != len(self.log) + 1:
@@ -196,10 +197,10 @@ def question(text: str = "How long may a review period be?") -> TaskRequest:
 
 
 async def running_session(
-    budget: Budget = AMPLE, events: Iterable[RecordedEvent] = ()
+    budget: Budget = AMPLE, events: Iterable[RecordedEvent] = (), request: TaskRequest | None = None
 ) -> tuple[TaskSession, MemoryStore, MemoryJournal]:
     """A task that a worker has just started."""
-    store, journal = MemoryStore(), MemoryJournal()
+    store, journal = MemoryStore(request), MemoryJournal()
     store.log.extend(events)
     state = await store.load("t1")
     session = TaskSession(state, store, journal, Meter(budget, used=state.used), clock=lambda: NOW)

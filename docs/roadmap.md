@@ -74,10 +74,10 @@ A question runs from start to finish: plan, search, analysis, checking, rework, 
 
 Done when:
 
-- [ ] at least 80% of the golden questions get an answer that cites the expected articles and shows nothing rejected;
-- [ ] the Fact Checker catches at least 90% of altered claims and wrongly stops at most 10% of correct ones;
-- [ ] a claim that fails twice ends as "unconfirmed" or is dropped, never as a loop;
-- [ ] the nine agents are compared with one agent that has the same tools and budget.
+- [ ] at least 80% of the golden questions get an answer that cites the expected articles and shows nothing rejected (needs an API key);
+- [ ] the Fact Checker catches at least 90% of altered claims and wrongly stops at most 10% of correct ones (needs an API key);
+- [x] a claim that fails twice ends as "unconfirmed" or is dropped, never as a loop;
+- [ ] the nine agents are compared with one agent that has the same tools and budget (needs an API key).
 
 ### Phase 7: Contract analysis
 

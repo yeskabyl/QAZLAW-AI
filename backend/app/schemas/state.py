@@ -191,7 +191,8 @@ WRITERS: Mapping[str, frozenset[str]] = {
     "findings_proposed": frozenset({AgentId.CONTRACT_REVIEWER, AgentId.COMPLIANCE}),
     "claims_verified": frozenset({AgentId.FACT_CHECKER}),
     "risks_assessed": frozenset({AgentId.RISK_ANALYST}),
-    "report_written": frozenset({AgentId.LEGAL_WRITER}),
+    # The orchestrator writes a report only from fixed texts, checked claims and found articles.
+    "report_written": frozenset({AgentId.LEGAL_WRITER, AgentId.ORCHESTRATOR}),
 }
 
 

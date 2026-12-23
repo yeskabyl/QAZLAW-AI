@@ -7,6 +7,26 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 6: Multi-agent orchestration
+
+**Works:** a question runs from start to finish: plan, search, analysis, checks, rework, report, final gate. The worker takes tasks from the queue and continues after a crash. Code decides who works again after a check, what is published and how the task ends. The report can be read as a page or as a Markdown file in Russian, Kazakh and English. Each statement comes with its label, quote, article, edition and link.
+
+Without an API key the platform already does something useful. It finds the closest articles for the chosen date and says clearly that nobody has analysed them.
+
+**Checked:**
+
+- Whole tasks with the scripted model, including models that invent quotes, ignore corrections, refuse to answer, run into limits or write an article number that no claim cites. None of it reaches the report.
+- A real run of the worker without a key on the imported legislation: four questions in three languages, one of them about the law of February 2024. Each report has the right article in first place, with the right edition.
+- The same path in the test database, with and without the scripted model, and with a database that goes away in between.
+- 27 rules broken on purpose. All are caught, two of them only since new tests were added.
+
+**Changed after the real run:** without Redis every event cost four seconds, because each signal waited for the connection. Now a failed attempt is followed by ten quiet seconds.
+
+**Not checked:**
+
+- **Whether the answers are good.** Three of the four criteria in the roadmap need an API key: answers to the golden questions, the Fact Checker on altered claims, and the comparison of nine agents with one.
+- The Kazakh wording of the interface and the reports. No native speaker has read it.
+
 ## Phase 5: Search and citation checks
 
 **Works:** search in Kazakh, Russian and English over all thirteen acts, in the edition for the chosen date. A question is compared with both official texts of every article, by meaning and by words. `python -m app.evaluation` measures the search and the citation checks on the imported legislation and says for each result where the test data comes from.
