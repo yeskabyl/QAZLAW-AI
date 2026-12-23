@@ -1,5 +1,7 @@
 """Personal data is hidden before a contract leaves the platform. All people here are invented."""
 
+import random
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -70,6 +72,28 @@ def test_one_number_in_two_spellings_is_one_number() -> None:
 def test_a_company_keeps_its_legal_form_and_the_roles_stay_readable() -> None:
     text = "ТОО «Ромашка» («Заказчик») и «Ромашка» без формы, но не «Исполнитель»"
     assert masked(text) == ("ТОО «[COMPANY_1]» («Заказчик») и «[COMPANY_1]» без формы, но не «Исполнитель»",)
+
+
+def test_a_company_whose_name_begins_like_another_one_is_hidden_completely() -> None:
+    assert masked("ТОО «Ромашка» и ТОО «Ромашка Плюс»", "Ромашка Плюс платит, Ромашка поставляет.") == (
+        "ТОО «[COMPANY_1]» и ТОО «[COMPANY_2]»",
+        "[COMPANY_2] платит, [COMPANY_1] поставляет.",
+    )
+
+
+def test_no_two_places_overlap_however_the_words_are_mixed() -> None:
+    """If they do, the text comes out wrong and a part of a name stays readable. Invented words, any order."""
+    words = (
+        *("ТОО «Ромашка»", "«Ромашка»", "Ромашка", "Ромашка Плюс", "ТОО «Ромашка Плюс»", "«Фонд «Ромашка»"),
+        *("Плюс ЖШС", "Romashka Plus LLP", "Ахметов Данияр Серикович", "Ахметов", "Данияр", "Ахметова А.Б."),
+        *("А.Б.", "директор", "ул. Ахметова, д. 5", "Ромашка көшесі, 12-үй", "ИИН 851399300123", "1990"),
+        *("+7 701 000 00 00", "01.02.1990 г.р.", "паспорт № 12345678", "a.b@example.kz", "«", "»", ",", "\n"),
+    )
+    maker = random.Random(9)
+    for _ in range(3000):
+        text = " ".join(maker.choices(words, k=9))
+        [hidden] = mask([text]).hidden
+        assert all(first.end <= second.start for first, second in pairwise(hidden)), text
 
 
 def test_the_real_values_come_back_only_through_the_table() -> None:

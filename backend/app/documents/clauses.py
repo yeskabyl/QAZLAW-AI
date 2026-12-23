@@ -4,11 +4,14 @@ A line can begin with a number without being a clause: "10 working days", "1.500
 inside a clause. So a number counts only if it continues the numbering: 4.2 comes after 4.1, 5 comes after 4.
 Nothing gets lost: what is no clause of its own stays in the clause before it, and a heading stays with the
 clauses under it.
+
+The text comes from outside, so its length may cost time only once: see ``test_hostile_texts.py``.
 """
 
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from itertools import zip_longest
 
 from app.documents.process import ReadLine
 from app.knowledge.keywords import language_of
@@ -18,7 +21,7 @@ from app.schemas.contract import Clause, ParseWarning
 _WORD = r"(?:статья|раздел|глава|article|section|§)"
 _AFTER = r"(?:-?\s*(?:бап|бөлім|тарау|тармақ)\b\.?)"
 _NUMBERED = re.compile(
-    rf"^(?P<word>{_WORD}\s*)?(?P<number>\d{{1,3}}(?:\.\d{{1,3}})*)(?P<after>{_AFTER})?(?P<dot>\.)?"
+    rf"^(?P<word>{_WORD}\s*)?(?P<number>\d{{1,3}}(?:\.\d{{1,3}}){{0,7}})(?P<after>{_AFTER})?(?P<dot>\.)?"
     r"(?=\s|$|[^\W\d_]|[«\"(])\s*(?P<rest>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
@@ -28,10 +31,11 @@ _ROMAN = re.compile(r"^[IVXІХ]{1,5}[.\s]\s*[^\W\d_]")  # also typed with Cyril
 _NEW_LINE = re.compile(r"^(?:\d+[.)]|[а-яёәғқңөұүһіa-z]\)|[-–—•*]|\[\*\])\s", re.IGNORECASE)
 _ENDS = re.compile(r"[.;:!?]\s*$")
 _REFERS = re.compile(
-    r"(?:\bп{1,2}\.|\b(?:под)?пункт\w*|\bстать\w*|\bраздел\w*|\w*тармақ\w*|\bбап\w*|\bclauses?|\bsections?"
+    r"(?:\bп{1,2}\.|\b(?:под)?пункт\w*|\bстать\w*|\bраздел\w*|тармақ\w*|\bбап\w*|\bclauses?|\bsections?"
     r"|\barticles?|\bи|\bили|,)\s*$",
     re.IGNORECASE,
 )
+_LAST_WORDS = 60  # characters at the end of a line, where such a word would stand
 _HEADING_LENGTH = 200
 _SKIP = 3  # how many numbers may be missing before we stop to believe in the numbering
 _FEWEST = 3
@@ -85,17 +89,19 @@ class _Draft:
 
 def _joined(lines: Iterable[ReadLine]) -> str:
     """Lines of a page become sentences. A new paragraph or a point of a list starts a new line."""
-    text = ""
+    parts: list[str] = []
+    before = ""
     for line in lines:
-        if not text:
-            text = line.text
-        elif not line.wraps or _NEW_LINE.match(line.text) or _ENDS.search(text):
-            text += f"\n{line.text}"
-        elif text.endswith("-") and line.text[:1].islower():
-            text += line.text
+        if not before:
+            parts = [line.text]
+        elif not line.wraps or _NEW_LINE.match(line.text) or _ENDS.search(before):
+            parts += ["\n", line.text]
+        elif before.endswith("-") and line.text[:1].islower():
+            parts.append(line.text)
         else:
-            text += f" {line.text}"
-    return text.strip()
+            parts += [" ", line.text]
+        before = line.text or before
+    return "".join(parts).strip()
 
 
 @dataclass(frozen=True)
@@ -161,14 +167,13 @@ def _by_numbers(lines: Sequence[ReadLine]) -> tuple[list[_Draft], set[ParseWarni
 def _goes_on(previous: ReadLine, line: ReadLine) -> bool:
     """The number belongs to a sentence that began on the line above: "according to clause / 4.3 of ..."."""
     same_column = previous.wraps and line.wraps and previous.column == line.column
-    return same_column and bool(_REFERS.search(previous.text))
+    return same_column and bool(_REFERS.search(previous.text[-_LAST_WORDS:]))
 
 
 def _is_heading(text: str) -> bool:
-    letters = [letter for letter in text if letter.isalpha()]
     return (
-        len(letters) > 3
-        and len(text) <= 100
+        len(text) <= 100
+        and sum(letter.isalpha() for letter in text) > 3
         and not _ENDS.search(text)
         and (text.isupper() or bool(_ROMAN.match(text)))
     )
@@ -221,9 +226,7 @@ def _by_paragraphs(lines: Sequence[ReadLine]) -> list[_Draft]:
     drafts: list[_Draft] = []
     for line in lines:
         end = start + len(line.text)
-        previous = drafts[-1].text if drafts else ""
-        goes_on = line.wraps and not _ENDS.search(previous)
-        if not drafts or not (goes_on or len(previous) < _PARAGRAPH or _NEW_LINE.match(line.text)):
+        if not drafts or not _belongs_to(drafts[-1].lines, line):
             drafts.append(_Draft(part, None, None, None, line.page, start, end))
         drafts[-1].lines.append(line)
         drafts[-1].end = end
@@ -231,12 +234,18 @@ def _by_paragraphs(lines: Sequence[ReadLine]) -> list[_Draft]:
     return drafts
 
 
+def _belongs_to(above: Sequence[ReadLine], line: ReadLine) -> bool:
+    if (line.wraps and not _ENDS.search(above[-1].text)) or _NEW_LINE.match(line.text):
+        return True
+    return len(above) < _PARAGRAPH and len(_joined(above)) < _PARAGRAPH
+
+
 def _clauses(drafts: Sequence[_Draft]) -> Iterable[Clause]:
     """Give IDs, and turn numbers that only introduce others into headings."""
     headings: dict[tuple[int, Number], str] = {}
     names = _names_of_parts(drafts)
     made = 0
-    for draft, following in zip(drafts, [*drafts[1:], None], strict=True):
+    for draft, following in zip_longest(drafts, drafts[1:]):
         text, number, part = draft.text, draft.number or (), id(draft.part)
         if number and following and _introduces(draft, following) and len(text) <= _HEADING_LENGTH:
             headings[part, number] = text
@@ -262,6 +271,7 @@ def _introduces(draft: _Draft, following: _Draft) -> bool:
     return following.part is draft.part and len(next_one) > len(own) and next_one[: len(own)] == own
 
 
+_ENOUGH = 5000  # characters, to see the language of a column
 _COLUMN = {Language.RU: "русский текст", Language.KZ: "қазақша мәтін", Language.EN: "English text"}
 
 
@@ -269,11 +279,13 @@ def _names_of_parts(drafts: Sequence[_Draft]) -> dict[int, str | None]:
     """An annex has its title. Two columns that share their numbers are told apart by their language."""
     parts = {id(draft.part): draft.part for draft in drafts}
     names = {key: part.name for key, part in parts.items()}
-    columns = [key for key, part in parts.items() if part.name is None and part.last]
+    columns = {key: "" for key, part in parts.items() if part.name is None and part.last}
     if len(columns) > 1:
-        for key in columns:
-            text = " ".join(draft.text for draft in drafts if id(draft.part) == key)
-            names[key] = _COLUMN[language_of(text[:5000])]
+        for draft in drafts:
+            key = id(draft.part)
+            if key in columns and len(columns[key]) < _ENOUGH:
+                columns[key] += f"{draft.text} "
+        names |= {key: _COLUMN[language_of(text[:_ENOUGH])] for key, text in columns.items()}
     return names
 
 

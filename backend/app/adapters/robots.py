@@ -4,8 +4,6 @@ Python's own ``urllib.robotparser`` takes the first match and does not know ``*`
 adilet.zan.kz needs both.
 """
 
-import re
-
 
 class RobotRules:
     """The rules for robots that the file does not name."""
@@ -41,6 +39,17 @@ def _general_rules(text: str) -> list[tuple[str, bool]]:
 
 
 def _matches(pattern: str, path: str) -> bool:
-    ends = pattern.endswith("$")
-    expression = ".*".join(re.escape(part) for part in pattern.removesuffix("$").split("*"))
-    return re.match(expression + ("$" if ends else ""), path) is not None
+    """``*`` stands for any characters. As a regular expression, a line with many stars could take forever."""
+    first, *others = pattern.removesuffix("$").split("*")
+    if not path.startswith(first):
+        return False
+    last = others.pop() if others and pattern.endswith("$") else None
+    position = len(first)
+    for part in others:
+        found = path.find(part, position)
+        if found < 0:
+            return False
+        position = found + len(part)
+    if last is not None:
+        return path.endswith(last) and len(path) - len(last) >= position
+    return not pattern.endswith("$") or position == len(path)

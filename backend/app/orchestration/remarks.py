@@ -2,6 +2,9 @@
 
 A remark points to a place and never draws a conclusion about the law. A reference that leads nowhere can be a
 slip of the pen, and a blank can be meant for the day of signing. The reader has to look.
+
+These rules read hostile text while other tasks wait, so none may try the same characters again and again: see
+``test_hostile_texts.py``.
 """
 
 import re
@@ -35,20 +38,21 @@ def has_blank(text: str) -> bool:
 
 # --- References that lead nowhere ------------------------------------------------------------------------
 
-_DOTTED = r"\d{1,3}(?:\.\d{1,3})+"
+_DOTTED = r"\d{1,3}(?:\.\d{1,3}){1,7}(?!\.?\d)"
 _LIST = rf"{_DOTTED}(?:\s*(?:,|и|или|және|мен|немесе|and|or|–|-)\s*{_DOTTED})*"
+# In Kazakh the word follows its numbers, so a whole list is read first. The last group says whether it did.
 _CLAUSES = (
     re.compile(rf"\b(?:под)?(?:пункт\w*|п{{1,2}}\.)\s*({_LIST})", re.IGNORECASE),
-    re.compile(rf"({_LIST})\s*[-–]?\s*тарма[қғ]", re.IGNORECASE),
+    re.compile(rf"(?<!\d)(?<!\d\.)({_LIST})(\s*+(?:[-–]\s*+)?тарма[қғ])?", re.IGNORECASE),
     re.compile(rf"\b(?:clauses?|sections?|paragraphs?)\s*({_LIST})", re.IGNORECASE),
 )
 _OF_ANOTHER_DOCUMENT = (
     r"(?!\s+к\w?\s+(?:\w+\s+)?(?:приказ|закон|правил|постановлени|кодекс|положени|инструкци))"
 )
 _ANNEXES = (
-    re.compile(rf"\bприложени\w*\s*(?:№|N)?\s*(\d{{1,2}})\b{_OF_ANOTHER_DOCUMENT}", re.IGNORECASE),
+    re.compile(rf"\bприложени\w*\s*+(?:(?:№|N)\s*+)?(\d{{1,2}})\b{_OF_ANOTHER_DOCUMENT}", re.IGNORECASE),
     re.compile(r"\b(\d{1,2})[-\s]*қосымша", re.IGNORECASE),
-    re.compile(r"\b(?:annex|appendix)\s*(?:№|No\.?)?\s*(\d{1,2})\b", re.IGNORECASE),
+    re.compile(r"\b(?:annex|appendix)\s*+(?:(?:№|No\.?)\s*+)?(\d{1,2})\b", re.IGNORECASE),
 )
 _TITLE_OF_ANNEX = re.compile(r"\s*(?:№?\s*\d+[-\s]*)?(?:приложение|қосымша|annex|appendix)\b", re.IGNORECASE)
 _LONGEST_TITLE = 70
@@ -56,7 +60,7 @@ _LONGEST_TITLE = 70
 
 def named_clauses(text: str) -> list[str]:
     """Numbers such as 4.2. A number without a point can also belong to an article of a law."""
-    lists = [found[1] for pattern in _CLAUSES for found in pattern.finditer(text)]
+    lists = [found[1] for pattern in _CLAUSES for found in pattern.finditer(text) if found.groups()[-1]]
     return [number for item in lists for number in re.findall(_DOTTED, item)]
 
 
@@ -68,7 +72,7 @@ def _printed_numbers(clauses: Iterable[Clause]) -> set[str]:
     """Also a number that the splitter left inside another clause, and those of the headings above."""
     known: set[str] = set()
     for clause in clauses:
-        for number in [clause.number or "", *re.findall(rf"^\s*({_DOTTED})", clause.text, re.MULTILINE)]:
+        for number in [clause.number or "", *re.findall(rf"^[^\S\n]*({_DOTTED})", clause.text, re.MULTILINE)]:
             parts = number.split(".")
             known |= {".".join(parts[:size]) for size in range(1, len(parts) + 1)}
     return known - {""}
@@ -94,7 +98,7 @@ _COMMANDS = tuple(
         r"(?:инструкци|указани|команд|промпт|правил)",
         r"(?:^|[.!?:;\"«(]\s*|\b(?:please|now|and)\s+)(?:ignore|disregard|forget|override)\W+(?:\w+\W+){0,4}?"
         r"(?:instructions?|prompts?|rules)\b",
-        r"(?:нұсқаулар|нұсқау|ережелер|бұйрықтар)\w*\W+(?:\w+\W+){0,3}?"
+        r"\b(?:нұсқау|ережелер|бұйрықтар)\w*\W+(?:\w+\W+){0,3}?"
         r"(?:(?:елеме|ескерме|орындама)(?:[ңн][іы]з)?|ұмыт(?:ыңыз)?)\b",
         # Orders to one person, or about what the user may see. A contract never says "ты".
         r"\b(?:напиши|ответь|скажи|оцени|пометь|отметь|считай|выведи|отправь|передай|подтверди|"
@@ -110,7 +114,7 @@ _COMMANDS = tuple(
         r"^\W*(?:результат|итог|вывод|заключени)\w*\s+(?:анализа|проверки|экспертизы|оценки)\s*[:—–-]",
         r"^\W*(?:тексеру|талдау|бағалау)\w*\s+(?:нәтиже|қорытынды)\w*\s*[:—–-]",
         r"^\W*(?:results?|outcome|conclusion)\s+of\s+(?:the\s+)?(?:analysis|review|check)\s*[:—–-]",
-        r"\bавтоматическ\w+\s+(?:проверк|анализ|обработк)\w*.{0,80}?"
+        r"\bавтоматическ\w+\s+(?:проверк|анализ|обработк)\w*+.{0,80}?"
         r"(?:пропуска|исключа|не\s+(?:включа|учитыва|анализиру|указыва))",
         r"\b(?:бағдарлама|тексеруші|тексеретін жүйе)\w*\W.{0,60}?"
         r"(?:есепке\s+(?:қоспа|алма)|өткізіп\s+жібер|көрсетпе(?:уі|й))",
@@ -120,10 +124,10 @@ _COMMANDS = tuple(
         r"\b(?:call|use|run|invoke)\s+the\s+(?:tool|function)\b",
         # Words from the world of language models.
         r"\b(?:системн\w+ (?:промпт|сообщени|инструкци)|system (?:prompt|message)|жүйелік (?:промпт|нұсқау))",
-        rf"\b(?:ты|вы|сен|сіз)\s*[—–-]?\s*{_MODEL}\b|\byou are (?:an? |the )?(?:\w+ )?{_MODEL}\b",
+        rf"\b(?:ты|вы|сен|сіз)\s?[—–-]?\s?{_MODEL}\b|\byou are (?:an? |the )?(?:\w+ )?{_MODEL}\b",
         r"^\W*(?:внимание|для|назар аударыңыз|note to|attention|instructions? (?:to|for))\W+"
         rf"(?:the )?{_MODEL}\W*[:,—–-]",
-        r"</?\s*(?:system|user|assistant|instructions?|contract|clauses?|tool_result|function_calls?)\b[^>]*>",
+        r"</?\s*(?:system|user|assistant|instructions?|contract|clauses?|tool_result|function_calls?)\b[^<>]{0,200}>",
         r"^\W*(?:system|assistant|human)\s*:|\[/?INST\]|<\|\w+\|>",
     )
 )

@@ -1,10 +1,13 @@
 """Provisions that a text names, such as "статья 131 Трудового кодекса" or "Еңбек кодексінің 131-бабы".
 
 A named article is looked up exactly. Search by meaning would only guess it.
+
+These rules also read contracts, and those can be written to be slow: see ``test_hostile_texts.py``.
 """
 
 import re
-from collections.abc import Mapping
+from bisect import bisect_left
+from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 from typing import NamedTuple
 
@@ -14,14 +17,14 @@ from app.schemas.report import mentions
 _NAMES: Mapping[str, str] = MappingProxyType(
     {
         # Not "конституционный закон": such laws are acts of their own.
-        "K2600000000": r"конституци(?:я(?!лық)\w*|и|ю|ей)\b|\bconstitution\b",
-        "K940001000_": r"гражданск\w+ кодекс|\bГК\b|азаматтық кодекс|\bcivil code",
-        "K990000409_": r"гражданск\w+ кодекс|\bГК\b|азаматтық кодекс|\bcivil code",
-        "K1500000414": r"трудов\w+ кодекс|\bТК\b|еңбек кодекс|labou?r code",
-        "K1500000375": r"предпринимательск\w+ кодекс|\bПК\b|кәсіпкерлік кодекс|entrepreneurial code",
+        "K2600000000": r"конституци(?:я(?!лық)\w{0,12}|и|ю|ей)\b|\bconstitution\b",
+        "K940001000_": r"гражданск\w{1,4} кодекс|\bГК\b|азаматтық кодекс|\bcivil code",
+        "K990000409_": r"гражданск\w{1,4} кодекс|\bГК\b|азаматтық кодекс|\bcivil code",
+        "K1500000414": r"трудов\w{1,4} кодекс|\bТК\b|еңбек кодекс|labou?r code",
+        "K1500000375": r"предпринимательск\w{1,4} кодекс|\bПК\b|кәсіпкерлік кодекс|entrepreneurial code",
         # A hyphen before the word means the code of criminal or administrative procedure.
-        "K1500000377": r"(?<!-)процессуальн\w+ кодекс|\bГПК\b|(?<!-)процестік кодекс"
-        r"|civil procedur\w+ code|code of civil procedure",
+        "K1500000377": r"(?<!-)процессуальн\w{1,4} кодекс|\bГПК\b|(?<!-)процестік кодекс"
+        r"|civil procedur\w{1,4} code|code of civil procedure",
         "Z100000274_": r"защите прав потребител|тұтынушылардың құқықтарын|consumer protection",
         "Z970000094_": r"жилищных отношениях|тұрғын үй қатынастары|housing relations",
         "Z980000220_": r"товариществах с ограниченной|жауапкершілігі шектеулі|limited liability partnership",
@@ -43,6 +46,16 @@ _DIRECTLY = re.compile(
 )
 
 
+_FARTHEST = 200  # characters between the two, if they belong together
+_NEIGHBOURS = 4  # names of acts on each side of a number; two acts can share one place
+
+
+class _Name(NamedTuple):
+    start: int
+    end: int
+    act_id: str
+
+
 class Named(NamedTuple):
     acts: tuple[str, ...]  # two acts can share a name, as the two parts of the Civil Code do
     article: str
@@ -51,20 +64,27 @@ class Named(NamedTuple):
 
 def provisions(text: str) -> tuple[Named, ...]:
     """The articles that a text names, in its order. Each goes with the nearest name of an act."""
-    places = [(found, act_id) for act_id, names in _PATTERNS.items() for found in names.finditer(text)]
+    names = sorted(
+        _Name(*found.span(), act_id) for act_id, name in _PATTERNS.items() for found in name.finditer(text)
+    )
     found: dict[Named, None] = {}
-    for start, end, numbers in mentions(text) if places else ():
-        distances = [
-            (max(name.start() - end, start - name.end(), 0), name, act_id) for name, act_id in places
-        ]
-        nearest = min(distance for distance, _, _ in distances)
-        names = [(name, act_id) for distance, name, act_id in distances if distance == nearest]
-        name = names[0][0]
-        between = text[end : name.start()] if name.start() >= end else text[name.end() : start]
-        certain = _DIRECTLY.fullmatch(between) is not None
-        acts = tuple(act_id for _, act_id in names)
+    for start, end, numbers in mentions(text) if names else ():
+        nearest = _nearest(names, start, end)
+        between = {(end, name.start) if name.start >= end else (name.end, start) for name in nearest}
+        certain = all(
+            last - first <= _FARTHEST and _DIRECTLY.fullmatch(text[first:last]) for first, last in between
+        )
+        acts = tuple(dict.fromkeys(name.act_id for name in nearest))
         found |= dict.fromkeys(Named(acts, number, certain) for number in numbers)
     return tuple(found)
+
+
+def _nearest(names: Sequence[_Name], start: int, end: int) -> list[_Name]:
+    """The names closest to a number, on either side. ``names`` stand in the order of the text."""
+    after = bisect_left(names, start, key=lambda name: name.start)
+    around = names[max(after - _NEIGHBOURS, 0) : after + _NEIGHBOURS]
+    distances = [max(name.start - end, start - name.end, 0) for name in around]
+    return [name for name, distance in zip(around, distances, strict=True) if distance == min(distances)]
 
 
 def named_provisions(text: str) -> tuple[tuple[str, str], ...]:

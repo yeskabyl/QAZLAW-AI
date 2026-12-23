@@ -92,6 +92,11 @@ async def test_a_reference_that_is_right_or_not_certain_gets_no_remark(text: str
     assert await noticed(text) == []
 
 
+async def test_an_act_that_is_named_on_both_sides_of_an_article_is_shown_once() -> None:
+    [remark] = await noticed("ТК, статья 999, ТК")
+    assert remark.count("Трудовой кодекс") == 1
+
+
 async def test_an_article_is_looked_up_for_the_date_of_the_request_and_only_once() -> None:
     law, then = FakeLaw(*LAW), date(2024, 2, 1)
     text = "Статья 36 Трудового кодекса, и ещё раз: статья 36 Трудового кодекса."
