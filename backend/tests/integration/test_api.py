@@ -358,8 +358,14 @@ async def test_every_route_with_an_id_was_tried_by_a_stranger() -> None:
 async def test_a_question_can_be_watched_until_its_report(site: Site) -> None:
     browser, _ = await site.user()
     task_id = await browser.ask()
-    watching = asyncio.create_task(browser.watch(task_id))
-    await asyncio.sleep(0.2)  # the page is open before the work begins
+    is_open = asyncio.Event()
+
+    def goes_on(_: dict[str, Any]) -> bool:
+        is_open.set()
+        return False
+
+    watching = asyncio.create_task(browser.watch(task_id, until=goes_on))
+    await asyncio.wait_for(is_open.wait(), 20)  # the page is open before the work begins
     async with site.at_work():
         views = await watching
     first, last = views[0], views[-1]

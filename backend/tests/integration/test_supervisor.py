@@ -5,6 +5,7 @@ import json
 import logging
 import sys
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -286,9 +287,12 @@ async def test_after_a_killed_worker_only_unfinished_steps_run_again(platform: P
         stdout=asyncio.subprocess.PIPE,
     )
     assert victim.stdout is not None
-    assert (await asyncio.wait_for(victim.stdout.readline(), 30)).strip() == b"hanging"
-    victim.kill()
-    await victim.wait()
+    try:  # a slow computer needs a while to start another Python
+        assert (await asyncio.wait_for(victim.stdout.readline(), 120)).strip() == b"hanging"
+    finally:
+        with suppress(ProcessLookupError):
+            victim.kill()
+        await victim.wait()
     assert await platform.status(task_id) is TaskStatus.RUNNING
 
     successor = ThreeSteps()

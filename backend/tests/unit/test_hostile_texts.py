@@ -24,7 +24,7 @@ from app.schemas.contract import Clause
 from app.schemas.report import mentions, unbacked
 
 LENGTH = 120_000  # characters, as long as a contract may be
-ENOUGH_S = 6.0
+ENOUGH_S = 6.0  # of computing. Waiting for a free processor on a busy computer does not count
 KILLED_AFTER_S = 60.0
 
 
@@ -97,9 +97,9 @@ CASES: Sequence[tuple[Callable[[str], object], str]] = (
 
 def seconds(case: int) -> float:
     function, text = CASES[case]
-    start = time.perf_counter()
+    start = time.process_time()
     function(text)
-    return time.perf_counter() - start
+    return time.process_time() - start
 
 
 type Waiting = Sequence[multiprocessing.pool.AsyncResult[float]]
