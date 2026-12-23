@@ -124,7 +124,7 @@ class FakeLaw:
 
     def __init__(self, *articles: Evidence) -> None:
         self.articles = {item.evidence_id: item for item in articles}
-        self.today: dict[str, Evidence | None] = {}  # articles that read differently today, or are gone
+        self.today: dict[str, Evidence | None] = {}  # what an article says from TODAY on; None: it is gone
         self.asked: list[RetrievalQuery | tuple[str, str, Language, date]] = []
         self.fails: Exception | None = None
 
@@ -140,7 +140,7 @@ class FakeLaw:
 
     async def article(self, act_id: str, article: str, language: Language, as_of: date) -> Evidence | None:
         self.asked.append((act_id, article, language, as_of))
-        if as_of == TODAY and article in self.today:
+        if as_of >= TODAY and article in self.today:  # the workflow asks for the day on the real clock
             return self.today[article]
         for item in self.articles.values():
             if (item.edition.act_id, item.article, item.edition.language) == (act_id, article, language):
