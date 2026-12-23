@@ -34,6 +34,12 @@ export function refusalFrom(error: unknown): Refusal {
   return error instanceof Refusal ? error : new Refusal('internal', String(error))
 }
 
+/** What an answer means that did not come from the API, but from the proxy in front of it. */
+function byStatus(status: number): Trouble {
+  if (status === 429) return 'too_many_requests'
+  return status === 502 || status === 503 || status === 504 ? 'offline' : 'internal'
+}
+
 let token = '' // has to come back with every request that changes something
 let signedOut = () => {}
 
@@ -62,13 +68,13 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
   }
   const problem = await answer.json().then(
     (view: ErrorView) => view.error,
-    () => null, // something before the API answered, for example a proxy
+    () => null,
   )
   if (problem?.code === 'not_signed_in') signedOut()
   throw new Refusal(
-    problem?.code ?? 'internal',
+    problem?.code ?? byStatus(answer.status),
     problem?.message ?? '',
-    Number(answer.headers.get('retry-after') ?? 0),
+    Number(answer.headers.get('retry-after') ?? 1),
   )
 }
 

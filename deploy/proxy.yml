@@ -1,0 +1,43 @@
+# How Traefik passes requests on. The domain comes from the environment, see docker-compose.server.yml.
+# With the domain "localhost" it makes its own certificate, so that the setup can be tried on any computer.
+{{- $host := env "QAZLAW_DOMAIN" }}
+{{- $certificate := ternary "{}" "{ certResolver: letsencrypt }" (eq $host "localhost") }}
+http:
+  routers:
+    page:
+      rule: Host(`{{ $host }}`)
+      entryPoints: [https]
+      middlewares: [stay-on-https, at-once, requests, smaller]
+      service: api
+      tls: {{ $certificate }}
+    api:
+      rule: Host(`{{ $host }}`) && PathPrefix(`/api/`)
+      entryPoints: [https]
+      middlewares: [stay-on-https, at-once, requests]
+      service: api
+      tls: {{ $certificate }}
+    sign-in:
+      rule: Host(`{{ $host }}`) && Path(`/api/v1/auth/login`)
+      entryPoints: [https]
+      middlewares: [stay-on-https, at-once, sign-ins]
+      service: api
+      tls: {{ $certificate }}
+
+  # Every limit counts one address, and for IPv6 one network of the usual size. Each router counts for itself.
+  middlewares:
+    requests:
+      rateLimit: { average: 30, period: 1s, burst: 200, sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } } }
+    sign-ins:
+      rateLimit: { average: 10, period: 1m, burst: 10, sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } } }
+    at-once:
+      inFlightReq: { amount: 100, sourceCriterion: { ipStrategy: { ipv6Subnet: 64 } } }
+    stay-on-https:
+      headers: { stsSeconds: 31536000 }
+    smaller:
+      compress: {}
+
+  services:
+    api:
+      loadBalancer:
+        servers:
+          - url: http://api:8000

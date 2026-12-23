@@ -62,8 +62,14 @@ test('a refusal keeps its code and says how long to wait', async () => {
   })
 })
 
-test('a lost connection and an answer that is not from the API have their own codes', async () => {
-  serverAnswers(() => new Response('<html>Bad gateway</html>', { status: 502 }))
+test('a lost connection and answers of the proxy in front of the API are understood too', async () => {
+  serverAnswers(
+    () => new Response('Bad Gateway', { status: 502 }),
+    () => new Response('Too Many Requests', { status: 429 }),
+    () => new Response('<html>Something else</html>', { status: 500 }),
+  )
+  await assert.rejects(api.tasks(), { code: 'offline' })
+  await assert.rejects(api.tasks(), { code: 'too_many_requests', waitSeconds: 1 })
   await assert.rejects(api.tasks(), { code: 'internal' })
   await assert.rejects(api.tasks(), { code: 'offline' })
 })
