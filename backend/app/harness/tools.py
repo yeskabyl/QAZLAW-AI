@@ -39,6 +39,7 @@ class ToolContext:
 
     session: TaskSession
     agent: AgentId
+    span: OpenSpan  # what the tool does in turn is recorded under this call
 
 
 class ToolFailed(Exception):
@@ -108,7 +109,7 @@ class ToolEngine:
                 span.input_ref = await session.tracer.keep(
                     json.dumps({"tool": name, "arguments": arguments}, ensure_ascii=False, default=str)
                 )
-                reply = await self._try(tool, arguments, ToolContext(session, agent.agent_id))
+                reply = await self._try(tool, arguments, ToolContext(session, agent.agent_id, span))
                 span.failure = reply.failure
                 span.output_ref = await session.tracer.keep(reply.text)
             if tool is None or reply.failure is None or not tool.spec.retry.allows(reply.failure, attempt):

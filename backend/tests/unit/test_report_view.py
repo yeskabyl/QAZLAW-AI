@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from app.orchestration.labels import DOUBTS, STATUSES, TABLES, Doubt, about_currency
+from app.orchestration.labels import DOUBTS, HEADINGS, STATUSES, TABLES, Doubt, Heading, about_currency
 from app.orchestration.markdown import as_markdown, escaped
 from app.orchestration.view import ReportView, view_of
 from app.schemas.base import AgentId, Language
@@ -50,6 +50,7 @@ def view(
     source: Mapping[str, object] | None = None,
     reviews: Mapping[str, ClauseReview] | None = None,
     changed: tuple[ChangedArticle, ...] = (),
+    clauses: tuple[Clause, ...] = CLAUSES,
 ) -> ReportView:
     state = TaskState(
         task_id="t1",
@@ -71,7 +72,7 @@ def view(
         limitations=("Это не консультация.",),
         changed=changed,
     )
-    return view_of("r1", report, state, CLAUSES)
+    return view_of("r1", report, state, clauses)
 
 
 def answer(text: str = "Не дольше трёх месяцев.", *claim_ids: str) -> ReportSection:
@@ -221,6 +222,79 @@ def test_the_exported_file_has_the_quote_the_link_and_the_limits() -> None:
     assert "статья 36" in text
     assert "- Это не консультация." in text
     assert "искусственного интеллекта" in text
+
+
+def test_what_the_author_of_the_text_leaves_out_is_still_shown() -> None:
+    named, behind_a_risk, wrong, alone = (rule(key) for key in ("c1", "c2", "c3", "c4"))
+    verdicts = {item.claim_id: verdict(item) for item in (named, behind_a_risk, alone)}
+    verdicts["c3"] = verdict(wrong, support=Support.CONTRADICTED)
+    risky = FINDING.model_copy(update={"claim_ids": ("c2",)})
+    refuted = FINDING.model_copy(update={"finding_id": "f2", "claim_ids": ("c3",)})
+    taken_back = FINDING.model_copy(update={"finding_id": "f3", "claim_ids": ("c2",), "withdrawn": True})
+    shown = view(
+        answer("Всё в порядке.", "c1"),
+        claims=(named, behind_a_risk, wrong, alone),
+        verdicts=verdicts,
+        findings=(risky, refuted, taken_back),
+        risks=(RISK,),
+    )
+    assert [item.finding_id for item in shown.findings] == ["f1"]
+    assert [item.claim_id for item in shown.statements] == ["c1", "c2", "c4"]
+    assert shown.clauses[1].finding_ids == ("f1",)
+    assert "Высокий риск" in as_markdown(shown)
+
+
+UNBACKED = "Так сказано в статье 999."
+WITHHELD = HEADINGS[Heading.WITHHELD][RU]
+
+
+@pytest.mark.parametrize("text", [UNBACKED, "Подробнее: https://evil.example/x", "См. www.evil.example."])
+def test_no_agent_can_bring_an_article_or_a_link_of_its_own_into_a_report(text: str) -> None:
+    unsure = rule("c1", text=text)
+    duty = Obligation(party=text, duty=text, deadline=text)
+    shown = view(
+        answer(),
+        claims=(unsure,),
+        verdicts={"c1": verdict(unsure, support=Support.PARTIAL, reason=text)},
+        findings=(FINDING.model_copy(update={"title": text, "explanation": text}),),
+        risks=(
+            RISK.model_copy(
+                update={"confidence_reason": text, "consequence": text, "lawyer_question": text},
+            ),
+        ),
+        reviews={"k2": ClauseReview(clause_id="k2", summary=text, obligations=(duty,))},
+    )
+    assert text not in shown.model_dump_json()
+    [statement], [finding], clause = shown.statements, shown.findings, shown.clauses[1]
+    assert (statement.text, statement.checker_note) == (WITHHELD, WITHHELD)
+    assert (finding.title, finding.explanation) == (WITHHELD, WITHHELD)
+    assert finding.risk is not None
+    assert finding.risk.level is RiskLevel.HIGH, "the risk itself stays visible"
+    risk = finding.risk
+    assert {risk.confidence_reason, risk.consequence, risk.lawyer_question} == {WITHHELD}
+    assert clause.summary == WITHHELD
+    assert clause.obligations == (Obligation(party=WITHHELD, duty=WITHHELD, deadline=WITHHELD),)
+
+
+def test_articles_that_the_law_or_the_contract_names_itself_may_be_repeated() -> None:
+    law = f"{TEXT} Исключения перечислены в статье 41, на www.example.org/list, а также отдельно."
+    claim = rule("c1", text="Исключения есть в статье 41, см. www.example.org/list.")
+    conclusion = reading("c2", "c1").model_copy(update={"text": "По статье 36 срок короче."})
+    contract = Clause(clause_id="k2", number="4.2", text="Стороны применяют ст. 77 Кодекса", start=9, end=20)
+    finding = FINDING.model_copy(update={"title": "Пункт ссылается на статью 77, а не на статью 36"})
+    review = ClauseReview(clause_id="k2", summary="Пункт ссылается на статью 77.")
+    shown = view(
+        answer(),
+        claims=(claim, conclusion),
+        verdicts={"c1": verdict(claim), "c2": verdict(conclusion)},
+        findings=(finding,),
+        source={"text": law},
+        reviews={"k2": review, "k3": review.model_copy(update={"clause_id": "k3"})},
+        clauses=(CLAUSES[0], contract, CLAUSES[2]),
+    )
+    assert [item.text for item in shown.statements] == [claim.text, conclusion.text]
+    assert shown.findings[0].title == finding.title
+    assert [item.summary for item in shown.clauses] == [None, review.summary, WITHHELD]
 
 
 HOSTILE = (

@@ -45,13 +45,18 @@ class PlatformStatus(Schema):
     worker: heartbeat.Pulse | Literal["absent", "unknown"]
     model_provider: NonEmpty  # who receives the text of a question, if a model is connected
     laws_checked_at: AwareDatetime | None
+    max_upload_mb: int
+    document_days: int  # after which an uploaded contract is deleted
 
 
 @platform.get("/status")
 async def status(account: AccountDep, container: ContainerDep) -> PlatformStatus:
-    checked = await open_library(container).last_check()
     return PlatformStatus(
-        worker=await heartbeat.pulse(container.redis), model_provider=MODEL_PROVIDER, laws_checked_at=checked
+        worker=await heartbeat.pulse(container.redis),
+        model_provider=MODEL_PROVIDER,
+        laws_checked_at=await open_library(container).last_check(),
+        max_upload_mb=container.settings.max_upload_mb,
+        document_days=container.settings.document_days,
     )
 
 

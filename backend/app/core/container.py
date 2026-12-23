@@ -19,8 +19,11 @@ class Container:
     redis: Redis
 
 
-def connect_redis(url: str) -> Redis:
-    return Redis.from_url(url, decode_responses=True)
+def connect_redis(url: str, patience_s: float = 2.0) -> Redis:
+    """Redis is never worth waiting for: whoever uses it can do without."""
+    return Redis.from_url(
+        url, decode_responses=True, socket_connect_timeout=patience_s, socket_timeout=patience_s
+    )
 
 
 @asynccontextmanager

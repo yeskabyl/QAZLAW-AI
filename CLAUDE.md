@@ -11,11 +11,19 @@ uv sync
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run pytest                  # needs PostgreSQL on 55432, see docker-compose.test.yml
 uv run pytest tests/unit       # needs nothing
-uv run python -m app.cli --help  # download the embedding model, import the legislation, show what we have
+uv run python -m app.cli --help  # download the embedding model, import the legislation, manage users
+uv run python -m scripts.api_types  # after a change of the API: write its types for the page
 uv run python -m app.evaluation  # measure search, citation checks, clause extraction and masking
 ```
 
-The whole platform: `docker compose up -d --build --wait` in the repository root.
+Run these in `web/`:
+
+```bash
+npm ci
+npm test && npm run build && npm run check  # the build writes types that the check needs
+```
+
+The whole platform: `docker compose up -d --build --wait` in the repository root. The API reads the built page only when it starts.
 
 ## Rules that must not be broken
 
@@ -39,6 +47,10 @@ The whole platform: `docker compose up -d --build --wait` in the repository root
 | Fusing keywords and vectors with equal weights made search worse | Change the weight in `law_index.py` only with `python -m app.evaluation search` before and after |
 | Every new rule for hiding names also hides words of the law, and the first run on new sentences is the only honest number | Change `documents/masking.py` only with `python -m app.evaluation contracts` before and after |
 | A job queue on Redis could drop a job that was being picked up | The queue is a lease on the task's row in PostgreSQL |
+| On Windows `localhost` costs two seconds per connection, because IPv6 is tried first | Use `127.0.0.1` in settings and tests |
+| A background job that ended with an error went unnoticed, and the worker looked alive | `until_stopped` ends the worker, and Docker starts a new one |
+| An effect in React returned the result of `scrollIntoView`, which newer browsers fill with a promise, and the page crashed | Effects use braces; a test looks for the short form |
+| FastAPI calls an empty answer (204) JSON | The page reads the text first and parses only what is there |
 | Claude Opus 5.6 rejects `temperature`, a forced `tool_choice` and switched-off thinking | See `adapters/claude.py`; the history sent back must be append-only |
 
 ## Style

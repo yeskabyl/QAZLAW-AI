@@ -5,6 +5,7 @@ Docker runs it every few seconds.
 """
 
 import asyncio
+import logging
 import sys
 from enum import StrEnum
 from typing import Literal
@@ -13,6 +14,8 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.settings import load_settings
+
+log = logging.getLogger(__name__)
 
 KEY = "qazlaw:worker:heartbeat"
 INTERVAL_S = 5
@@ -27,8 +30,16 @@ class Pulse(StrEnum):
 
 
 async def beat(redis: Redis, pulse: Pulse) -> None:
+    """Runs for as long as the worker lives, also while Redis is away, so that it is heard afterwards."""
+    is_heard = True
     while True:
-        await redis.set(KEY, pulse, ex=LIFETIME_S)
+        try:
+            await redis.set(KEY, pulse, ex=LIFETIME_S)
+            is_heard = True
+        except (RedisError, OSError):
+            if is_heard:
+                log.warning("heartbeat_not_heard", extra={"service": "redis"})
+            is_heard = False
         await asyncio.sleep(INTERVAL_S)
 
 

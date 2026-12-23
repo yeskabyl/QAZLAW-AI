@@ -11,7 +11,7 @@ from redis.asyncio import Redis
 
 from app.api.access import ContainerDep, auth, signed_in
 from app.api.documents import documents
-from app.api.errors import add_error_handlers
+from app.api.errors import ERRORS, add_error_handlers
 from app.api.middleware import AccessLog, BodyLimit, SafeHeaders
 from app.api.reports import platform, reports
 from app.api.tasks import approvals, chat, tasks
@@ -89,9 +89,9 @@ def create_app(settings: Settings) -> FastAPI:
     if open_docs:
         app.include_router(handbook)
     app.include_router(health)
-    app.include_router(auth, prefix="/api/v1")
+    app.include_router(auth, prefix="/api/v1", responses=ERRORS)
     # The session is checked for the whole router, so a new route cannot forget it.
-    private = APIRouter(prefix="/api/v1", dependencies=[Depends(signed_in)])
+    private = APIRouter(prefix="/api/v1", dependencies=[Depends(signed_in)], responses=ERRORS)
     for router in (chat, documents, tasks, approvals, reports, platform):
         private.include_router(router)
     app.include_router(private)

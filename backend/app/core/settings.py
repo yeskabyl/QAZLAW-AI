@@ -29,13 +29,13 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
 
-    database_host: str = "localhost"
+    database_host: str = "127.0.0.1"  # "localhost" costs Windows two seconds: it tries IPv6 first
     database_port: Annotated[int, Field(ge=1, le=65535)] = 5433
     database_name: str = "qazlaw"
     database_user: str = "qazlaw"
     database_password: SecretStr
 
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://127.0.0.1:6379/0"
 
     # Encrypts uploaded documents and their text. Losing it makes them unreadable.
     encryption_key: SecretStr

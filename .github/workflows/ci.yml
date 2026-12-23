@@ -30,6 +30,24 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest # CI is set, so a missing service fails the tests instead of skipping them
 
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - run: npm run check # after the build, which writes the types of Next.js
+
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -38,6 +56,8 @@ jobs:
       - name: Start everything with the documented command
         run: docker compose up -d --build --wait
       - run: curl --fail --silent --show-error http://127.0.0.1:8000/health/ready
+      - name: The page is part of the image
+        run: curl --fail --silent --show-error http://127.0.0.1:8000/contracts/ | grep --quiet "QAZLAW AI"
       - name: Show the logs
         if: failure()
         run: docker compose logs --no-color --tail 100

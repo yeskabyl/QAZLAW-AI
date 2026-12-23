@@ -1,9 +1,0 @@
-# Only what the image needs. Everything else, including any .env file, stays out.
-*
-!pyproject.toml
-!uv.lock
-!alembic.ini
-!migrations
-!app
-**/__pycache__
-**/*.pyc

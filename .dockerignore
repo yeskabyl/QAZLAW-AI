@@ -1,0 +1,17 @@
+# Only what the image needs. Everything else, including any .env file, stays out.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/migrations
+!backend/app
+!web/package.json
+!web/package-lock.json
+!web/next.config.ts
+!web/postcss.config.mjs
+!web/tsconfig.json
+!web/app
+!web/components
+!web/lib
+**/__pycache__
+**/*.pyc

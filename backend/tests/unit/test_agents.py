@@ -298,6 +298,9 @@ async def test_the_researcher_finds_evidence_through_the_retrieval_agent() -> No
     messages = [(item.sender.value, item.recipient.value, item.body.kind) for item in office.journal.messages]
     assert messages.count(("legal_researcher", "retrieval", "retrieval_query")) == 2
     assert messages.count(("retrieval", "legal_researcher", "run_result")) == 2
+    searches = [span for span in office.journal.spans if span.agent is AgentId.RETRIEVAL]
+    calls = office.journal.of_kind("tool_call")
+    assert [span.parent_id for span in searches] == [call.span_id for call in calls]
 
 
 async def test_the_date_of_a_search_comes_from_the_task() -> None:

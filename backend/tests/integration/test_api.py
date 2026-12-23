@@ -39,9 +39,10 @@ from app.services.stores import open_documents
 from tests.fakes import ScriptedModel
 from tests.integration.conftest import service_settings
 from tests.integration.test_assistant import AS_OF, Office
-from tests.integration.test_documents import CONTRACT, NAME, SECRET
+from tests.integration.test_documents import CONTRACT, NAME, NUMBER, SECRET
 from tests.integration.test_law_import import ACT, FIRST
 from tests.integration.test_law_index import KAZAKH, RUSSIAN
+from tests.understudy import INVENTED, Understudy
 
 pytestmark = pytest.mark.asyncio(loop_scope="session")
 
@@ -245,10 +246,25 @@ async def test_a_session_ends_with_signing_out_a_new_password_a_closed_account_a
     await ends(lambda browser, email: browser.http.post("/api/v1/auth/logout"))
     await ends(lambda browser, email: site.accounts.set_password(email, hash_password("another password")))
     await ends(lambda browser, email: site.accounts.set_disabled(email, True))
+    await ends(lambda browser, email: browser.sign_in(email))  # the new session replaces the old one
     await ends(time_passes)
     await site.accounts.sweep(datetime.now(UTC))
+    assert await sessions_of(site) == 0
+
+
+async def sessions_of(site: Site) -> int:
     async with site.office.container.sessions() as session:
-        assert await session.scalar(text("SELECT count(*) FROM sessions")) == 0
+        return await session.scalar(text("SELECT count(*) FROM sessions")) or 0
+
+
+async def test_a_closed_account_cannot_sign_in_and_leaves_no_session(site: Site) -> None:
+    await site.accounts.add("closed@test.invalid", hash_password(PASSWORD))
+    await site.accounts.set_disabled("closed@test.invalid", True)
+    refused = await site.stranger().sign_in("closed@test.invalid")
+    assert (refused.status_code, refused.json()["error"]["code"]) == (401, "wrong_credentials")
+    assert await sessions_of(site) == 0
+    await site.accounts.set_disabled("closed@test.invalid", False)
+    assert (await site.stranger().sign_in("closed@test.invalid")).is_success
 
 
 async def test_guessing_a_password_stops_after_ten_attempts(site: Site) -> None:
@@ -261,6 +277,15 @@ async def test_guessing_a_password_stops_after_ten_attempts(site: Site) -> None:
     blocked = await site.stranger().sign_in("target@test.invalid")
     assert blocked.status_code == 429
     assert 0 < int(blocked.headers["retry-after"]) <= 900
+
+
+async def test_the_right_password_ends_the_counting(site: Site) -> None:
+    await site.accounts.add("forgetful@test.invalid", hash_password(PASSWORD))
+    guesses = [*["not this one"] * 9, PASSWORD] * 2
+    codes = [
+        (await site.stranger().sign_in("forgetful@test.invalid", guess)).status_code for guess in guesses
+    ]
+    assert codes == [*[401] * 9, 200] * 2
 
 
 # --- One user and another --------------------------------------------------------------------------------
@@ -402,6 +427,8 @@ async def test_limits_for_open_tasks_and_for_a_day(site: Site) -> None:
     await spend(501, timedelta(0))
     refused = await browser.http.post("/api/v1/chat", json=QUESTION)
     assert (refused.status_code, refused.json()["error"]["code"]) == (429, "daily_limit")
+    somebody_else, _ = await site.user()
+    await somebody_else.ask()
 
 
 # --- A contract -----------------------------------------------------------------------------------------
@@ -455,10 +482,58 @@ async def test_a_contract_waits_for_its_owner_and_is_then_reviewed(
         assert str(word) not in printed
 
 
+async def test_a_review_with_all_agents_shows_only_what_was_checked(site: Site) -> None:
+    """The model is played, and one of its quotes is invented. Everything around it is the real platform."""
+    owner, _ = await site.user()
+    document_id = (await owner.upload()).json()["document_id"]
+    model, law = Understudy(), site.office.library.index
+    contracts = DocumentParser(open_documents(site.office.container))
+    team = specialists(law, model, "claude-opus-5-6")
+    seen: list[dict[str, Any]] = []
+    async with site.at_work(LegalWorkflow(law, site.office.platform.journal, contracts, team)):
+        body = {"reply_language": "rus", "as_of": str(AS_OF)}
+        started = await owner.http.post(f"/api/v1/documents/{document_id}/analyze", json=body)
+        task_id = started.json()["task_id"]
+        [*_, view] = await owner.watch(task_id, until=lambda view: view["approval"] is not None)
+        path = f"/api/v1/approvals/{view['approval']['approval_id']}"
+        assert (await owner.http.post(path, json={"approved": True})).is_success
+        seen = await owner.watch(task_id)
+
+    assert seen[-1]["status"] == "partial"  # one claim is supported only in part
+    counted = {status: count for status, count in seen[-1]["statements"].items() if count}
+    assert counted == {"verified_fact": 2, "interpretation": 1, "unconfirmed": 1}
+    assert {step["agent"] for step in seen[-1]["steps"]} == {agent.value for agent in _REVIEWERS}
+    assert any(step["cycle"] == 1 for step in seen[-1]["steps"]), "the invented quote was sent back"
+
+    report = await owner.get(f"reports/{seen[-1]['report_id']}")
+    texts = {source["number"]: source["text"] for source in report["sources"]}
+    quotes = [quote for statement in report["statements"] for quote in statement["quotes"]]
+    assert quotes and all(quote["text"] in texts[quote["source"]] for quote in quotes)
+    assert {finding["risk"]["level"] for finding in report["findings"]} == {"high", "medium", "low"}
+    named = [
+        key for section in report["sections"] for block in section["blocks"] for key in block["finding_ids"]
+    ]
+    [forgotten] = [item for item in report["findings"] if item["finding_id"] not in named]
+    assert all(clause["reviewed"] for clause in report["clauses"])
+    markdown = (await owner.http.get(f"/api/v1/reports/{seen[-1]['report_id']}/markdown")).text
+    assert INVENTED not in markdown + json.dumps(report, ensure_ascii=False)
+    assert forgotten["title"] in markdown, "the author of the text cannot hide a finding"
+
+    sent = "".join(str(request.messages) for request in model.requests)
+    assert SECRET in sent and NAME not in sent and NUMBER not in sent
+    trace = await owner.get(f"tasks/{task_id}/trace")
+    assert len([span for span in trace["spans"] if span["kind"] == "model_call"]) == len(model.requests)
+    assert trace["used"]["input_tokens"] == 100 * len(model.requests)
+
+
+_REVIEWERS = set(AgentId) - {AgentId.LEGAL_ANALYST, AgentId.RETRIEVAL}
+
+
 async def test_a_file_we_cannot_use_is_refused_with_a_reason_in_the_language_of_the_page(site: Site) -> None:
     browser, _ = await site.user()
     answers = [await browser.upload(b"plain text", language) for language in ("rus", "kaz", "eng")]
-    assert {answer.json()["error"]["code"] for answer in answers} == {"file_wrong_type"}
+    assert {answer.json()["error"]["code"] for answer in answers} == {"file_refused"}
+    assert {answer.json()["error"]["reason"] for answer in answers} == {"wrong_type"}
     assert {answer.status_code for answer in answers} == {422}
     assert len({answer.json()["error"]["message"] for answer in answers}) == 3
     nothing = await browser.http.post("/api/v1/documents/upload", data={"language": "rus"})

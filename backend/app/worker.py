@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import signal
+from collections.abc import Collection
 from contextlib import suppress
 
 from app.core.container import open_container
@@ -16,6 +17,19 @@ from app.services.laws import keep_fresh
 log = logging.getLogger(__name__)
 
 _TASKS_AT_ONCE = 2  # they mostly wait for the model; the search takes turns anyway
+
+
+async def until_stopped(stop: asyncio.Event, jobs: Collection[asyncio.Task[None]]) -> None:
+    """Wait for the signal. A job that fails also ends the worker, because Docker then starts a whole one."""
+    signalled = asyncio.create_task(stop.wait())
+    running: set[asyncio.Task[bool] | asyncio.Task[None]] = {signalled, *jobs}
+    try:
+        while not signalled.done():
+            ended, running = await asyncio.wait(running, return_when=asyncio.FIRST_COMPLETED)
+            for job in ended:
+                job.result()
+    finally:
+        signalled.cancel()
 
 
 async def main() -> None:
@@ -34,7 +48,7 @@ async def main() -> None:
         ]
         log.info("worker_started")
         try:
-            await stop.wait()
+            await until_stopped(stop, jobs)
         finally:
             for job in jobs:
                 job.cancel()

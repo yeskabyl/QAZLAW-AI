@@ -1,8 +1,11 @@
 """Currency and citation checks: the part of fact checking that no model decides."""
 
+import json
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from app.schemas.base import Language
 from app.schemas.legal import (
@@ -20,6 +23,20 @@ from tests.unit.builders import NOW, QUOTE, TODAY, edition, evidence
 def problems(quote: str = QUOTE, evidence_id: str = "e1", **changes: object) -> tuple[CitationProblem, ...]:
     found = {"e1": evidence(**changes)}
     return check_citation(Citation(evidence_id=evidence_id, quote=quote), found, TODAY).problems
+
+
+def accepts(text: str, quote: str) -> bool:
+    try:
+        return CitationProblem.QUOTE_NOT_FOUND not in problems(quote, text=text)
+    except ValidationError:
+        return False
+
+
+def test_the_page_marks_exactly_the_quotes_that_the_check_accepts() -> None:
+    """The page looks for a quote with its own code. These cases are also in ``web/tests/quote.test.ts``."""
+    cases = json.loads((Path(__file__).parents[3] / "web/tests/quotes.json").read_text(encoding="utf-8"))
+    assert [pair for pair in cases["found"] if not accepts(*pair)] == []
+    assert [pair for pair in cases["missing"] if accepts(*pair)] == []
 
 
 def test_a_fresh_edition_is_in_force() -> None:

@@ -63,8 +63,8 @@ async def upload(
             raise ApiError(422, "invalid_request", "Check these fields: file, language")
         return await accept(container, account.user_id, file.filename or "", await file.read())
     except ContractRejected as error:
-        reason = why_rejected(error.reason, Language(language))
-        raise ApiError(422, f"file_{error.reason}", reason) from error
+        why = why_rejected(error.reason, Language(language))
+        raise ApiError(422, "file_refused", why, reason=error.reason) from error
     finally:
         await form.close()
 

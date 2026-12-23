@@ -56,6 +56,7 @@ class Heading(StrEnum):
     CLOSE = "close"
     CHANGED = "changed"
     LIMITS = "limits"
+    WITHHELD = "withheld"
 
 
 HEADINGS: Mapping[Heading, Names] = {
@@ -85,6 +86,11 @@ HEADINGS: Mapping[Heading, Names] = {
         "This article has changed since then.",
     ),
     Heading.LIMITS: _names("Ограничения отчёта", "Есептің шектеулері", "Limits of this report"),
+    Heading.WITHHELD: _names(
+        "Текст скрыт: в нём названа статья или ссылка, которой нет в источниках.",
+        "Мәтін жасырылды: онда дереккөздерде жоқ бап немесе сілтеме аталған.",
+        "Text withheld: it names an article or a link that is not in the sources.",
+    ),
 }
 
 STATUSES: Mapping[StatementStatus, Names] = {

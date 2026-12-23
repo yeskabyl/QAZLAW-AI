@@ -4,7 +4,7 @@ A multi-agent assistant for the legislation of Kazakhstan. It is being built to 
 
 It gives legal information, not legal advice, and does not replace a lawyer.
 
-> **Current state: questions and contracts run from start to finish, but there is no interface yet, and nobody has tested the answers with a real model.** The agent harness, the nine agents, the import of thirteen acts, the search and the review of contracts are built and tested. No Claude API key was available, so a scripted model has played the agents. Without a key the platform finds the closest articles, also for every clause of a contract, and says that nobody has analysed them. The interface follows. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
+> **Current state: everything runs from start to finish, but nobody has tested the answers with a real model.** The agent harness, the nine agents, the import of thirteen acts, the search, the review of contracts and the web page are built and tested. No Claude API key was available, so a scripted model has played the agents. Without a key the platform finds the closest articles, also for every clause of a contract, and says that nobody has analysed them. The [phase reports](docs/phase-reports.md) say what was checked and what was not.
 
 ## The idea
 
@@ -18,10 +18,14 @@ You need Docker.
 docker compose up -d --build --wait
 docker compose run --rm worker python -m app.cli download-model   # once: 590 MB
 docker compose run --rm worker python -m app.cli import-laws      # once: about an hour
-curl http://127.0.0.1:8000/health/ready
+docker compose run --rm worker python -m app.cli add-user you@example.com
 ```
 
-No setup is necessary: the first start creates random secrets. [.env.example](.env.example) lists the settings you may want to change.
+Then open <http://127.0.0.1:8000> and sign in.
+
+No setup is necessary: the first start creates random secrets. For answers and contract reviews, copy [.env.example](.env.example) to `.env`, enter a Claude API key and run the first command again. The file also lists the other settings.
+
+There is no open registration, because every user can spend money on the model. `python -m app.cli --help` shows how to change a password and how to disable or remove a user.
 
 The import reads thirteen acts in Russian and Kazakh from the official database, one request per second, and turns every article into numbers for the search on your own computer. You can interrupt it: the next run goes on from there. After that the worker asks the source once a day whether anything has changed. `python -m app.cli laws` shows what you have.
 
@@ -44,6 +48,16 @@ uv run pytest
 ```
 
 `uv run pytest tests/unit` needs no services.
+
+The page needs [Node.js](https://nodejs.org) 24:
+
+```bash
+cd web
+npm ci
+npm test && npm run build && npm run check
+```
+
+The API serves what `npm run build` has written. If you change the API, run `uv run python -m scripts.api_types` in `backend/`: it writes the types that the page uses.
 
 If the project is in a OneDrive folder on Windows, keep the environment outside it. Otherwise OneDrive syncs thousands of files and may fail to link them. In PowerShell, before `uv sync`:
 

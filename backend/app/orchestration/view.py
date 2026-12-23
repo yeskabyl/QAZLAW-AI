@@ -6,17 +6,26 @@ view.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 
 from pydantic import AwareDatetime, HttpUrl, PositiveInt
 
 from app.orchestration import labels
-from app.orchestration.labels import Doubt
+from app.orchestration.labels import Doubt, Heading
 from app.schemas.base import ArticleNumber, Language, NonEmpty, Schema
 from app.schemas.claims import Claim, ClaimKind, ClaimVerification, StatementStatus, Support, is_current
 from app.schemas.contract import Clause, Confidence, FindingKind, Obligation, RiskLevel
 from app.schemas.legal import CitationProblem, Currency, Evidence, check_currency
-from app.schemas.report import Report, ReportBasis, ReportBlock, ReportSection, SectionKind
+from app.schemas.report import (
+    Report,
+    ReportBasis,
+    ReportBlock,
+    ReportSection,
+    SectionKind,
+    evidence_of,
+    unbacked,
+)
 from app.schemas.state import TaskState
 
 
@@ -44,7 +53,7 @@ class QuoteView(Schema):
 
 
 class StatementView(Schema):
-    """A claim that the report rests on, with its label and its quotes."""
+    """A claim with its label and its quotes."""
 
     claim_id: NonEmpty
     kind: ClaimKind
@@ -137,13 +146,30 @@ _WEAKEST_FIRST = (
 )
 
 
+@dataclass(frozen=True)
+class _Gate:
+    """The final gate reads only what the Writer wrote. This one reads the words of all other agents."""
+
+    state: TaskState
+    clauses: Mapping[str, str]
+    language: Language
+
+    def __call__(self, text: str, claim_ids: Iterable[str] = (), clause_ids: Iterable[str] = ()) -> str:
+        """``text``, or a notice if it names an article or a link that is not in what its author read."""
+        laws = evidence_of(claim_ids, self.state)
+        read = [*(item.text for item in laws), *(self.clauses.get(key, "") for key in clause_ids)]
+        if unbacked(text, (item.article for item in laws), read):
+            return labels.HEADINGS[Heading.WITHHELD][self.language]
+        return text
+
+
 def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[Clause] = ()) -> ReportView:
     basis = ReportBasis.of(state)
     language = report.language
+    gate = _Gate(state, {clause.clause_id: clause.text for clause in clauses}, language)
     blocks = [block for section in report.sections for block in section.blocks]
-    claim_ids = _claims_behind(blocks, state, basis)
+    findings, claim_ids = _shown(blocks, state, basis)
     numbers = _numbers_of_sources(blocks, claim_ids, state)
-    findings = dict.fromkeys(key for block in blocks for key in block.finding_ids)
     printed = {clause.clause_id: labels.clause_name(clause, language) for clause in clauses}
     changed = {item.evidence_id for item in report.changed}
     sections = [
@@ -167,10 +193,11 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
         created_at=report.created_at,
         ai_generated=report.ai_generated,
         sections=tuple(section for section in sections if section.blocks),
-        statements=tuple(_statement(key, state, basis, numbers, language) for key in claim_ids),
-        findings=tuple(_finding(key, state, basis, printed, language) for key in findings),
+        statements=tuple(_statement(key, state, basis, numbers, gate) for key in claim_ids),
+        findings=tuple(_finding(key, state, basis, printed, gate) for key in findings),
         clauses=tuple(
-            _clause(clause, printed[clause.clause_id], blocks, state, findings, numbers) for clause in clauses
+            _clause(clause, printed[clause.clause_id], blocks, state, findings, numbers, gate)
+            for clause in clauses
         ),
         sources=tuple(
             _source(number, state.evidence[key], report.as_of, language, key in changed)
@@ -181,29 +208,43 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
     )
 
 
-def _claims_behind(blocks: Iterable[ReportBlock], state: TaskState, basis: ReportBasis) -> list[str]:
-    """The claims named in the report and those that they build on, in the order of the report."""
-    found: dict[str, None] = {}
+def _shown(
+    blocks: Iterable[ReportBlock], state: TaskState, basis: ReportBasis
+) -> tuple[list[str], list[str]]:
+    """The findings and claims in the order of the text, and then those that it does not mention.
+
+    The author of the text decides what comes first, but cannot hide anything. Only what was rejected is not
+    shown.
+    """
+    findings = dict.fromkeys(key for block in blocks for key in block.finding_ids)
+    claims: dict[str, None] = {}
 
     def add(claim_id: str) -> None:
-        if claim_id not in found:
-            found[claim_id] = None
+        if claim_id not in claims:
+            claims[claim_id] = None
             for parent in state.claims[claim_id].depends_on:
                 add(parent)
 
-    for block in blocks:
-        for claim_id in block.claim_ids:
-            add(claim_id)
-        for finding_id in block.finding_ids:
-            for claim_id in basis.claims_of[finding_id]:
-                add(claim_id)
-    return list(found)
+    named = [key for block in blocks for key in (*block.claim_ids, *_claims_of(block.finding_ids, basis))]
+    findings |= dict.fromkeys(_not_rejected(basis.findings))
+    for claim_id in (*named, *_claims_of(findings, basis), *_not_rejected(basis.claims)):
+        add(claim_id)
+    return list(findings), list(claims)
+
+
+def _claims_of(finding_ids: Iterable[str], basis: ReportBasis) -> list[str]:
+    return [claim_id for key in finding_ids for claim_id in basis.claims_of[key]]
+
+
+def _not_rejected(statuses: Mapping[str, StatementStatus]) -> list[str]:
+    return [key for key, status in statuses.items() if status is not StatementStatus.REJECTED]
 
 
 def evidence_behind(sections: Iterable[ReportSection], state: TaskState) -> list[str]:
     """The articles that a report uses, in the order in which it lists them."""
     blocks = [block for section in sections for block in section.blocks]
-    return list(_numbers_of_sources(blocks, _claims_behind(blocks, state, ReportBasis.of(state)), state))
+    _, claim_ids = _shown(blocks, state, ReportBasis.of(state))
+    return list(_numbers_of_sources(blocks, claim_ids, state))
 
 
 def _clause(
@@ -211,9 +252,11 @@ def _clause(
     name: str,
     blocks: Iterable[ReportBlock],
     state: TaskState,
-    shown: Mapping[str, None],
+    findings: Iterable[str],
     numbers: Mapping[str, int],
+    gate: _Gate,
 ) -> ClauseView:
+    here = (clause.clause_id,)
     review = state.clause_reviews.get(clause.clause_id)
     found = [key for block in blocks if clause.clause_id in block.clause_ids for key in block.evidence_ids]
     return ClauseView(
@@ -223,9 +266,16 @@ def _clause(
         text=clause.text,
         page=clause.page,
         reviewed=review is not None,
-        summary=review.summary if review else None,
-        obligations=review.obligations if review else (),
-        finding_ids=tuple(key for key in shown if clause.clause_id in state.findings[key].clause_ids),
+        summary=gate(review.summary, clause_ids=here) if review else None,
+        obligations=tuple(
+            Obligation(
+                party=gate(item.party, clause_ids=here),
+                duty=gate(item.duty, clause_ids=here),
+                deadline=gate(item.deadline, clause_ids=here) if item.deadline else None,
+            )
+            for item in (review.obligations if review else ())
+        ),
+        finding_ids=tuple(key for key in findings if clause.clause_id in state.findings[key].clause_ids),
         sources=tuple(numbers[key] for key in found if key in numbers),
     )
 
@@ -242,7 +292,7 @@ def _numbers_of_sources(
 def _block(
     block: ReportBlock, state: TaskState, basis: ReportBasis, numbers: Mapping[str, int], language: Language
 ) -> BlockView:
-    behind = [*block.claim_ids, *(key for item in block.finding_ids for key in basis.claims_of[item])]
+    behind = [*block.claim_ids, *_claims_of(block.finding_ids, basis)]
     used = [
         *block.evidence_ids,
         *(item.evidence_id for claim_id in behind for item in state.claims[claim_id].citations),
@@ -280,7 +330,7 @@ def _source(number: int, evidence: Evidence, as_of: date, language: Language, ch
 
 
 def _statement(
-    claim_id: str, state: TaskState, basis: ReportBasis, numbers: Mapping[str, int], language: Language
+    claim_id: str, state: TaskState, basis: ReportBasis, numbers: Mapping[str, int], gate: _Gate
 ) -> StatementView:
     claim, status = state.claims[claim_id], basis.claims[claim_id]
     verdict = state.verifications.get(claim_id)
@@ -291,10 +341,12 @@ def _statement(
         claim_id=claim_id,
         kind=claim.kind,
         status=status,
-        label=labels.STATUSES[status][language],
-        text=claim.text,
-        doubts=tuple(labels.DOUBTS[item][language] for item in doubts),
-        checker_note=verdict.reason if verdict and Doubt.PARTIAL_SUPPORT in doubts else None,
+        label=labels.STATUSES[status][gate.language],
+        text=gate(claim.text, [claim_id]),
+        doubts=tuple(labels.DOUBTS[item][gate.language] for item in doubts),
+        checker_note=gate(verdict.reason, [claim_id])
+        if verdict and Doubt.PARTIAL_SUPPORT in doubts
+        else None,
         quotes=tuple(
             QuoteView(source=numbers[item.evidence_id], text=item.quote)
             for item in claim.citations
@@ -332,18 +384,22 @@ def _doubts(claim: Claim, verdict: ClaimVerification | None) -> list[Doubt]:
 
 
 def _finding(
-    finding_id: str, state: TaskState, basis: ReportBasis, printed: Mapping[str, str], language: Language
+    finding_id: str, state: TaskState, basis: ReportBasis, printed: Mapping[str, str], gate: _Gate
 ) -> FindingView:
-    finding, status = state.findings[finding_id], basis.findings[finding_id]
+    finding, status, language = state.findings[finding_id], basis.findings[finding_id], gate.language
     risk = state.risks.get(finding_id)
+
+    def shown(text: str) -> str:
+        return gate(text, finding.claim_ids, finding.clause_ids)
+
     return FindingView(
         finding_id=finding_id,
         kind=finding.kind,
         kind_label=labels.FINDINGS[finding.kind][language],
         status=status,
         label=labels.STATUSES[status][language],
-        title=finding.title,
-        explanation=finding.explanation,
+        title=shown(finding.title),
+        explanation=shown(finding.explanation),
         clauses=tuple(printed.get(key, key) for key in finding.clause_ids),
         clause_ids=finding.clause_ids,
         claim_ids=finding.claim_ids,
@@ -352,9 +408,9 @@ def _finding(
             label=labels.RISKS[risk.level][language],
             confidence=risk.confidence,
             confidence_label=labels.CONFIDENCE[risk.confidence][language],
-            confidence_reason=risk.confidence_reason,
-            consequence=risk.consequence,
-            lawyer_question=risk.lawyer_question,
+            confidence_reason=shown(risk.confidence_reason),
+            consequence=shown(risk.consequence),
+            lawyer_question=shown(risk.lawyer_question) if risk.lawyer_question else None,
         )
         if risk
         else None,

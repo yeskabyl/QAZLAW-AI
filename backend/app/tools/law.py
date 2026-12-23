@@ -83,7 +83,7 @@ _NO_ARTICLE = (
 def law_tools(retrieval: RetrievalAgent) -> list[Tool]:
     async def find(query: RetrievalQuery, context: ToolContext, if_empty: str) -> LawResult:
         try:
-            hits = await retrieval.find(context.session, context.agent, query)
+            hits = await retrieval.find(context.session, context.agent, query, context.span)
         except (SearchUnavailable, StoreUnavailable) as error:
             raise ToolFailed(Failure.UNAVAILABLE, "The search is not available right now.") from error
         views = tuple(EvidenceView.of(hit.evidence, query.as_of, hit.passage) for hit in hits)

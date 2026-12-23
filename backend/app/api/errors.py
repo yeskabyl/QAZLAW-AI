@@ -1,10 +1,11 @@
 """One form for all errors: ``{"error": {"code": ..., "message": ...}}``.
 
-The page translates the code. The message is for people who use the API directly, except where it says
-otherwise.
+The page translates the code, and does not compile without a text for each. The message is for people who use
+the API directly. Only ``file_refused`` is explained by the server itself, in the language of the upload.
 """
 
 import logging
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,16 +13,61 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.ports import ConcurrentWrite, StoreUnavailable
+from app.schemas.base import NonEmpty, Schema
+from app.schemas.contract import Rejection
 
 log = logging.getLogger(__name__)
 
+type ErrorCode = Literal[
+    "not_signed_in",
+    "wrong_credentials",
+    "wrong_token",
+    "foreign_page",
+    "not_found",
+    "method_not_allowed",
+    "still_open",
+    "already_decided",
+    "conflict",
+    "length_required",
+    "too_large",
+    "invalid_request",
+    "file_refused",
+    "too_many_requests",
+    "too_many_open",
+    "daily_limit",
+    "http_error",
+    "internal",
+    "unavailable",
+]
+
+
+class Problem(Schema):
+    code: ErrorCode
+    message: NonEmpty
+    reason: Rejection | None = None  # why a file was refused
+
+
+class ErrorView(Schema):
+    error: Problem
+
+
+ERRORS: dict[int | str, dict[str, Any]] = {
+    "default": {"model": ErrorView, "description": "Every error has this form"}
+}
+
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str, retry_after_s: int | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: ErrorCode,
+        message: str,
+        retry_after_s: int | None = None,
+        reason: Rejection | None = None,
+    ) -> None:
         super().__init__(code)
         self.status = status
-        self.code = code
-        self.message = message
+        self.problem = Problem(code=code, message=message, reason=reason)
         self.retry_after_s = retry_after_s
 
 
@@ -30,14 +76,18 @@ def not_found() -> ApiError:
     return ApiError(404, "not_found", "There is no such thing")
 
 
-def answer(status: int, code: str, message: str, retry_after_s: int | None = None) -> JSONResponse:
+def answer(status: int, code: ErrorCode, message: str, retry_after_s: int | None = None) -> JSONResponse:
+    return _answer(status, Problem(code=code, message=message), retry_after_s)
+
+
+def _answer(status: int, problem: Problem, retry_after_s: int | None) -> JSONResponse:
     headers = {"Retry-After": str(retry_after_s)} if retry_after_s else None
-    return JSONResponse({"error": {"code": code, "message": message}}, status, headers)
+    return JSONResponse(ErrorView(error=problem).model_dump(mode="json", exclude_none=True), status, headers)
 
 
 async def _api_error(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, ApiError)
-    return answer(error.status, error.code, error.message, error.retry_after_s)
+    return _answer(error.status, error.problem, error.retry_after_s)
 
 
 async def _invalid(request: Request, error: Exception) -> JSONResponse:
@@ -49,7 +99,7 @@ async def _invalid(request: Request, error: Exception) -> JSONResponse:
 
 async def _http(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, HTTPException)
-    codes = {404: "not_found", 405: "method_not_allowed"}
+    codes: dict[int, ErrorCode] = {404: "not_found", 405: "method_not_allowed"}
     return answer(error.status_code, codes.get(error.status_code, "http_error"), str(error.detail))
 
 

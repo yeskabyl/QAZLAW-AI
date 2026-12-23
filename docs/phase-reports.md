@@ -7,6 +7,33 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 8: API and interface
+
+**Works:** a user signs in, asks a question or uploads a contract, sees exactly what would be sent to the model and decides. The page then shows who is working on the task, and in the end the report, with the evidence beside each statement. Every step can be opened, with what went into it and what came out. It works in Russian, Kazakh and English and on a phone. One address serves the page and the API.
+
+**Checked:**
+
+- Over real HTTP with the real database: every route refuses visitors without a session, and every change is refused without the token of the page or from another website. A second user gets "not found" for everything that belongs to the first. A test fails when a new route has not been tried by a stranger.
+- A review from the upload to the Markdown file with the scripted model, which also invents a quote. The quote appears nowhere in the report, and its statement is marked as unconfirmed.
+- In the browser, with the scripted model and without one: questions, contracts, approving, refusing, stopping, deleting, printing, a narrow screen, signing in and out. The API was stopped during a task and started again: the page said that the connection was lost and then went on by itself.
+- The page marks exactly the quotes that the server accepts. Both are tested with one list.
+- Lighthouse gives a finished report 100 points for accessibility.
+- 59 rules broken on purpose. All are caught, eight of them only since tests were added or repaired. One of these tests could not fail at all: it waited for an `OSError`, and in Python running out of time is one too.
+
+**Mistakes that only using the page has shown.** Each has a test now:
+
+- The author of a report could hide a risk by not mentioning it. The page had a section for such findings, but the server never sent them.
+- The final gate read only the author's text. The explanations that other agents write could have named an invented article. Now code checks every text that a model wrote before it is shown.
+- Deleting a task showed an error although it had worked, because the server called its empty answer JSON.
+- A lost Redis stopped the worker's heartbeat for good.
+
+**Not checked:**
+
+- Live progress through a real Redis. The stand-in on this computer passes no messages, so the page got its news by asking every two seconds.
+- Other browsers than Chrome, and a screen reader.
+- The Kazakh texts of the page. No native speaker has read them.
+- Many users at the same time.
+
 ## Phase 7: Contract analysis
 
 **Works:** a PDF or Word contract is stored encrypted, read in a separate process, split into clauses and masked. The owner sees exactly what would be sent to the model and decides. After a yes, the agents review it clause by clause. After a no, or without an API key, the report shows the clauses with the two closest articles for each. Articles that have changed since the signing are marked. When the document is deleted, the report keeps only placeholders.
