@@ -6,17 +6,19 @@ a test can replace the database or the legal source with an in-memory version.
 The port to the language model is in ``harness/model.py``, next to the only code that uses it.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
 
 from app.harness.contracts import AgentMessage, RetrievalQuery, TraceSpan
+from app.knowledge.act import ParsedArticle
+from app.knowledge.library import ImportResult, NewEdition, Passage, StoredEdition
 from app.knowledge.source import SourceDocument, SourceEdition
 from app.schemas.base import ActId, Language, NonEmpty, Schema
-from app.schemas.contract import ParsedContract
-from app.schemas.legal import Evidence, SearchHit
+from app.schemas.contract import ParsedContract, Rejection
+from app.schemas.legal import ActStatus, Evidence, Notice, SearchHit
 from app.schemas.state import RecordedEvent, TaskRequest, TaskState
 
 
@@ -30,6 +32,10 @@ class LegalSource(Protocol):
         ...
 
     async def fetch(self, document_id: str) -> SourceDocument: ...
+
+    async def published(self, number: str, adopted: date) -> date | None:
+        """When a law was first officially published. None if the source does not say it (yet)."""
+        ...
 
 
 class CoveredAct(Schema):
@@ -59,9 +65,57 @@ class Embedder(Protocol):
         """Name and version. Stored with every vector, so vectors of two models are never compared."""
         ...
 
-    def embed_passages(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
+    def embed_passages(self, texts: Sequence[str]) -> Sequence[Sequence[float]]:
+        """Raises ``PassageTooLong`` rather than read a text only in part."""
+        ...
 
     def embed_queries(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
+
+
+class LawLibrary(Protocol):
+    """The writing side of our copy of the legislation. Only the importer uses it."""
+
+    async def editions(self, act_id: str, language: Language) -> Sequence[StoredEdition]:
+        """What we have, the oldest first."""
+        ...
+
+    async def numbers(self, edition_id: str) -> frozenset[str]:
+        """The article numbers of a stored edition."""
+        ...
+
+    async def without_vectors(self, article_ids: Iterable[str], model_id: str) -> frozenset[str]:
+        """Those of the articles that this model has not read yet."""
+        ...
+
+    async def add_articles(
+        self,
+        act_id: str,
+        language: Language,
+        articles: Mapping[str, tuple[ParsedArticle, Sequence[Passage]]],
+        model_id: str,
+    ) -> None:
+        """Store texts by their ID. They stay invisible until an edition contains them."""
+        ...
+
+    async def publish(self, edition: NewEdition, days: Iterable[date]) -> None:
+        """Make an edition visible, in one transaction. ``days``: when an edition starts, by the source."""
+        ...
+
+    async def checked(
+        self, edition_id: str, status: ActStatus, at: datetime, notices: Mapping[str, Sequence[Notice]]
+    ) -> None:
+        """The source still has this edition as the current one. ``notices`` by article number."""
+        ...
+
+    async def doubt(self, edition_id: str, since: date) -> None:
+        """The source has something newer that we could not import."""
+        ...
+
+    async def set_start(self, act_id: str, start: date | None) -> None: ...
+
+    async def start_of(self, act_id: str) -> date | None: ...
+
+    async def report(self, result: ImportResult) -> None: ...
 
 
 class TaskStore(Protocol):
@@ -119,11 +173,32 @@ class Journal(Protocol):
 class ContractParser(Protocol):
     """Turns an uploaded file into clauses. Runs in a separate, limited process: the file is untrusted."""
 
-    async def parse(self, document_id: str) -> ParsedContract: ...
+    async def parse(self, document_id: str) -> ParsedContract:
+        """With personal data already hidden. Repeating it is cheap, because the result is stored.
+
+        Raises ``ContractRejected``.
+        """
+        ...
+
+
+class ContractRejected(Exception):
+    """This file cannot be reviewed. Trying again does not help."""
+
+    def __init__(self, reason: Rejection) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
 
 
 class SourceUnavailable(Exception):
     """The legal source did not answer, or answered in a form we do not recognise."""
+
+
+class PassageTooLong(Exception):
+    """The embedding model would read only a part of the text."""
+
+
+class SearchUnavailable(Exception):
+    """Our copy of the legislation cannot be searched, for example because the model files are missing."""
 
 
 class ConcurrentWrite(Exception):

@@ -1,6 +1,7 @@
 """Uploaded contracts: parsed clauses, findings about them, and the risk attached to each finding."""
 
 from collections.abc import Mapping
+from datetime import date
 from enum import StrEnum
 from typing import Self
 
@@ -11,14 +12,36 @@ from app.schemas.claims import StatementStatus
 
 
 class ParseWarning(StrEnum):
+    """What a reader of the review has to know about the file."""
+
     NO_TEXT_LAYER = "no_text_layer"  # a scanned page: its text was not read
+    RECOGNISED_TEXT = "recognised_text"  # a machine read the page before us and may have made mistakes
+    HIDDEN_TEXT = "hidden_text"  # white, tiny or switched off: a person does not see it, but we read it
+    TRACKED_CHANGES = "tracked_changes"  # read as if all of them were accepted
+    PARTS_NOT_READ = "parts_not_read"
     NUMBERING_GAP = "numbering_gap"  # clause numbers skip, so a clause may be missing
-    LANGUAGE_UNCLEAR = "language_unclear"
+    NO_NUMBERS = "no_numbers"  # the clauses have no numbers, so we split the text by paragraphs
+
+
+class Rejection(StrEnum):
+    """Why a file cannot be reviewed."""
+
+    WRONG_TYPE = "wrong_type"
+    OLD_OR_LOCKED_WORD = "old_or_locked_word"
+    PASSWORD = "password"
+    MACROS = "macros"
+    TOO_LARGE = "too_large"
+    TOO_LONG = "too_long"
+    BROKEN = "broken"
+    NO_TEXT = "no_text"
+    GARBLED = "garbled"  # the letters of the file do not say which characters they are
+    DELETED = "deleted"
 
 
 class Clause(Schema):
     clause_id: NonEmpty
     number: str | None  # as printed: "4.2"
+    part: str | None = None  # an annex, or one of two languages with the same numbers
     heading: str | None = None
     text: NonEmpty
     start: NonNegativeInt  # character offsets in the extracted text, for highlighting
@@ -40,6 +63,7 @@ class ParsedContract(Schema):
     languages: tuple[Language, ...]
     clauses: tuple[Clause, ...]
     masked: bool
+    dated: date | None = None  # the date at the top of the contract, if there is one
     warnings: tuple[ParseWarning, ...] = ()
 
 

@@ -56,22 +56,37 @@ The stack is the one you specified: Python 3.12, FastAPI, Pydantic, SQLAlchemy a
 4. The Legal Analyst writes claims with quotes and lists assumptions and missing facts.
 5. The Fact Checker tests every claim. Failed claims go back to their author with the reason, at most twice.
 6. The Legal Writer arranges the surviving claims into a report.
-7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, or mentions an article that no claim cites. The Writer gets the reasons and can correct its text, up to three times in all. After that, the user receives a plain report built by code.
+7. A final gate in code blocks a report that uses a rejected claim, states law without a claim, mentions an article that no claim cites, or contains a link. The Writer gets the reasons and can correct its text, up to three times in all. After that, code lists the checked claims as they are, and the same gate looks at every line of that list.
+
+**When something fails, the user still gets something honest:**
+
+| What failed | What the user gets | Status |
+|---|---|---|
+| Nothing | The report | complete |
+| A step ran out of time, tokens or attempts | The report, with a note about what is missing | partial |
+| No claim survived, or the model does not answer | The articles closest to the question, without conclusions | partial |
+| There is no API key | The same, and the report says that no model is connected | partial |
+| The search does not work | A message that there is no answer, and why | failed |
+
+A task is "complete" only if every step finished, every clause was reviewed, an article was found and nothing is left unconfirmed. Code decides this, and also decides who works again after a check.
 
 ### A contract
 
 The same path, with these additions:
 
-- The file is checked and split into clauses by code, in a separate limited process.
-- Personal data is masked. The user then approves sending exactly this text to the model provider. The file itself never leaves our storage.
+- At the upload only the type (by content) and the size are checked. The worker reads the file in a separate limited process, see [section 10](#10-security).
+- Code splits the text into clauses. A number starts a clause only if it continues the numbering, so "3 working days" at the beginning of a line does not. Annexes count from one again. A text without numbers is split by paragraphs, and the report says so.
+- Personal data is masked: `[PERSON_1]` stands for the same person everywhere, in every grammatical form. The user then approves sending exactly this text to the model provider. The file itself never leaves our storage.
+- The original text and the list of what each placeholder stands for are stored encrypted with the document. The owner sees real names in the report. When the document is deleted, the report stays, with placeholders only.
 - The Contract Reviewer returns a result **for every clause**. Code compares the list with the parser's list, so a clause cannot be skipped silently, whether by mistake or because of a hidden instruction in the file.
 - The Compliance Agent compares clauses with the law and looks for missing provisions. The Risk Analyst rates only findings that passed the Fact Checker.
-- The law is taken from the **day the contract was signed** (Civil Code art. 383). The report shows this date, and the user can change it. Employment contracts may follow a different rule, which a lawyer should confirm before Phase 7.
+- The law is taken from the **day the contract was signed** (Civil Code art. 383). The user enters this date. If the contract itself begins with another one, the report points it out. Employment contracts may follow a different rule, which a lawyer should confirm before real use.
 - The same article has an exception: a later law can say that it also covers earlier contracts. So code looks up every cited article again for today's date. If the wording has changed, the report says so and asks for a lawyer's check of which version applies.
+- Without an API key, or if the user refuses to send the text, nothing leaves our storage. The report then shows the contract clause by clause with the two closest articles for each, and says that nobody has reviewed it.
 
 ### When conclusions conflict
 
-- **Agents disagree:** the Fact Checker marks claims that cannot both be true and sends them back with the conflict described. The Orchestrator decides whether another round is worth it, within the limit of two. If the conflict remains, the report shows both claims as disputed. The system never picks a winner silently.
+- **Agents disagree:** the Fact Checker marks claims that cannot both be true and sends them back with the conflict described. Code decides whether there is another round: as long as a claim has problems and fewer than two rounds were used. If the conflict remains, the report shows both claims as disputed. The system never picks a winner silently.
 - **Two laws disagree:** art. 12 of the Law "On Legal Acts" gives the order: the higher act wins, a code prevails over an ordinary law until the code itself is amended, and within one level the act that started to apply later wins. Code can work this out from the type and dates of each act. The result is still shown as an interpretation, with art. 12 as its basis.
 
 ## 5. Agents
@@ -80,7 +95,7 @@ All nine have their own identity, permissions, limits and trace. Each kind of re
 
 | Agent | Uses a model? | Job | Writes |
 |---|---|---|---|
-| Orchestrator | Yes | Classify, plan, delegate, decide on rework, publish after the gate | Plan |
+| Orchestrator | Plan yes, everything after it no | Classify, plan, delegate, decide on rework, publish after the gate | Plan; the report if the Writer has none |
 | Legal Researcher | Yes | Settle the area of law, find the legal issues and the provisions that bear on them | Issues |
 | Retrieval Agent | No, code | Search and exact article lookup in the right edition | Evidence |
 | Legal Analyst | Yes | Apply provisions to the facts, name assumptions and gaps | Claims |
@@ -152,36 +167,46 @@ A skill cannot give an agent a tool it is not allowed to use. Product skills liv
 
 **Other sources:** gov.kz and the Reference Control Bank can be added later behind the same interface (`LegalSource`). The first version uses only Adilet.
 
-**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. Phase 4 imports current editions of all twelve acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed.
+**Versions:** each edition is kept. Chunks are stored by the hash of their text, so an article that did not change costs nothing in the next edition. We import the current editions of thirteen acts, plus editions since January 2024 for the Civil and Labour Codes. For an earlier date the answer is marked unconfirmed.
 
 **Chunks:** an article of up to 2,000 characters is one chunk. A longer one is cut at its numbered paragraphs, and each piece keeps the article title.
 
-**Search** is hybrid and has three parts. An article number in the query goes to an exact lookup. Everything else is ranked by meaning, using vectors. When the query and the text are in the same language, a keyword score is added with a small weight. Date, status and language filters run in the same SQL query.
+**Search** has three parts:
 
-*Measured* on 220 Labour Code articles. The query is an article's title. The target is the same article in another language, or its text without the title in the same language. Each cell shows how often the right article came first / in the first five.
+1. An article that the question names by act and number is looked up exactly.
+2. Everything else is ranked by meaning, using vectors. The Kazakh and the Russian text of an article are the same law, so the question is compared with both, and the mean of the two counts. The article comes back in the language that was asked for.
+3. For a question in Kazakh or Russian, a keyword score is added: how much of the question's wording the article covers. Rare words count more. Words are compared by their groups of three letters, because PostgreSQL has no Kazakh word forms, and a word that is exactly the same counts in addition.
 
-| Method | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Time per passage |
+Each act is searched only in the edition for the chosen date.
+
+**Which embedding model.** Measured on 220 Labour Code articles. The query is an article's title. The target is the same article in another language, or its text without the title in the same language. Each cell shows how often the right article came first / in the first five.
+
+| Method | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Time per chunk |
 |---|---|---|---|---|
-| Keywords: whole words | 1% / 1% | 0% / 0% | 57% / 82% | – |
 | Keywords: groups of three letters | 12% / 18% | under 1% | 64% / 86% | – |
 | Vectors: e5-small, 118 MB | 55% / 81% | 62% / 90% | 59% / 82% | 38 ms |
 | Vectors: e5-base, 279 MB | 59% / 86% | 81% / 96% | 56% / 81% | 84 ms |
 | **Vectors: bge-m3, 568 MB** | **91% / 98%** | **92% / 99.5%** | **76% / 93%** | 236 ms |
 
-Combining bge-m3 with groups of three letters:
+Keywords cannot connect languages, so vectors are necessary, and bge-m3 (MIT licence, 8-bit version, on the CPU) is clearly better for Kazakh.
 
-| Combination | Kazakh → Russian | English → Russian | Kazakh → Kazakh | Russian → Russian |
-|---|---|---|---|---|
-| Vectors alone | 91% / 98% | 92% / 99.5% | 76% / 93% | 81% / 97% |
-| Rank fusion with equal weights, the usual method | 29% / 54% | 49% / 98% | 70% / 92% | 73% / 95% |
-| Both scores scaled to 0–1, keywords added with weight 0.2 | 90% / 98% | 91% / 99.5% | 78% / 95% | 83% / 98% |
+**Which combination.** Measured with the finished code on all thirteen acts, 2,749 articles. Each cell shows how often the right article was among the first five.
 
-- **bge-m3** (MIT licence, 8-bit version, on the CPU) is clearly better for Kazakh, so it is the choice. Embedding the first corpus should take 30 to 60 minutes on this laptop (an estimate); later updates only need the changed articles.
-- **The usual way to combine results made search worse for every language pair.** A small keyword weight helped a little within one language: five or six more correct first results out of 220. That could be chance, and I chose the weight on the same questions. So we start with the small weight, and Phase 5 decides with all acts.
-- **Keywords cannot connect languages**, so vectors are necessary.
-- **Kazakh keywords are split into groups of three letters**, because PostgreSQL has no Kazakh word forms.
+| Query | Cases per language | Vectors alone: Kazakh / Russian / English | With keywords, as built: Kazakh / Russian / English |
+|---|---|---|---|
+| Everyday question | 55 | 89.1% / 90.9% / 92.7% | 92.7% / **89.1%** / 92.7% |
+| Title of an article | 200 | 99.5% / 100% / – | 99.5% / 100% / – |
+| Words around a number | 100 | 45% / 32% / – | 58% / 56% / – |
+| One rare word | 100 | 20% / 18% / – | 37% / 39% / – |
 
-Titles are easier than real questions, and this is one act. The tables rank the methods; they do not predict accuracy. They also say nothing about queries with rare terms or numbers, where keywords may matter more. The scripts behind these measurements and the source audit were throwaway and are not in the repository. Phases 4 and 5 rebuild them as tested code.
+- **Keywords earn their place where vectors are weak:** numbers and rare words. The price is one everyday question in Russian that is no longer in the first five (49 of 55 instead of 50). We keep this visible instead of tuning the weight until the one question comes out right.
+- **Comparing with both texts matters.** With the Russian text alone, a Kazakh title found its article in the first five in 87% of cases, with both texts in 96% (an experiment on the same acts, 400 titles).
+- **The usual way to combine results, rank fusion with equal weights, made search worse** for every language pair in the first test: 54% instead of 98% for Kazakh → Russian.
+- **Titles are easy,** because the title is part of the indexed text. The everyday questions are closer to real use, but they were written by an AI assistant that had read the articles, and the weight was chosen with the same questions. Real questions will probably do worse.
+
+**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all 8,267 different chunks took 57 minutes while other work was running; later updates only need the articles that changed.
+
+Run it again with `python -m app.evaluation search`. The scripts behind the first table were throwaway and are not in the repository.
 
 ## 9. What the user sees
 
@@ -195,6 +220,8 @@ Titles are easier than real questions, and this is one act. The tables rank the 
 | – | `rejected` | Invented or contradicted. Kept in the trace, never shown as an answer |
 
 A conclusion is never more certain than the claims it rests on. "Applied on that date" means that our copy of the source says so and was checked within the last seven days. Whether a provision applies to a particular case remains an interpretation.
+
+A paragraph is only as certain as its weakest claim. The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database.
 
 Quotes are always Kazakh or Russian. For an English report the translation is ours and is labelled unofficial. Every report also says that AI produced it, which art. 21 of the AI Law appears to require.
 
@@ -212,7 +239,9 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 | Flooding and cost | Limits per user, per task and per day | Load tests |
 | Unsafe content in a report | Links only from our database, no raw HTML | Report tests |
 
-**Masking is not perfect.** It finds numbers reliably, names less so. The approval screen says this, and Phase 7 measures it.
+**Masking is not perfect.** It finds everything with a fixed form reliably (numbers, accounts, phones, emails), names and addresses less so. On sentences that the rules had never seen it found 16 of 23 names, most of them rare on purpose, and 2 of 4 addresses. The rules were extended after that, so today's higher numbers say less. That is why the user reads the exact text before it is sent.
+
+**The reading process is not a sandbox.** On Linux it has 1.5 GB of memory, one minute, no right to write files or to start other programs, and none of our settings or keys. It can still read what the worker can read, and it can use the network. On Windows, which is meant only for development, just the time is limited. A public installation should run it in a container of its own without a network.
 
 **Before real users,** a lawyer has to look at two points. The Personal Data Law seems to require storage in Kazakhstan (art. 12), so production needs a server there. It also limits sending data abroad (art. 16), and the Claude API is abroad. In addition, Claude Opus 5.6 requires the provider to keep requests for 30 days.
 
@@ -242,14 +271,14 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | 2. Citation correctness | Share of final citations whose quote is in the cited article and edition |
 | 3. Source freshness | Age of the last check; comparison of a sample with the live source |
 | 4. Unsupported claims | How many deliberately altered claims the Fact Checker catches, and how many correct ones it wrongly stops |
-| 5. Clause extraction | Clause boundaries compared with synthetic contracts whose clauses are known |
+| 5. Clause extraction | Number and text of every clause compared with invented contracts, each produced in up to five layouts. The same command counts how much personal data is hidden |
 | 6. Risk consistency | Same contract, five runs: how often the risk level agrees |
 | 7. Routing | Plan contains the expected agents for labelled requests |
 | 8. Tool reliability | Success, retry and timeout rates from traces, plus injected failures |
 | 9. Multilingual quality | The same question in three languages must rest on the same articles; people rate the text |
 | 10. End-to-end success | The expected evidence is cited and nothing rejected is shown |
 
-- **The golden set** holds questions with the articles that a correct answer must cite. It starts in Phase 5 and is stored in `datasets/evaluation/`. Scripts run it automatically.
+- **The golden set** holds questions with the articles that a correct answer must cite. The first one, 55 questions, is in `datasets/evaluation/retrieval.yaml`. `python -m app.evaluation` runs it.
 - **Test data is labelled by origin:** real, altered real, synthetic, written by an engineer, or reviewed by a lawyer. Results are reported separately for each.
 - **Adversarial cases** cover all seven types in the specification.
 - **Comparison with one agent:** the same questions also go to a single agent with the same tools and budget. If nine agents are not better, the report will say so. This runs in Phase 6, while simplifying is still cheap.
@@ -259,9 +288,9 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | Decision | Why | Alternative, and when to reconsider |
 |---|---|---|
 | Our own orchestration engine | The harness you asked for already is a runtime with budgets, permissions and trace. We need a small acyclic plan and one bounded rework loop | LangGraph would add a second control layer and still lacks our permissions and budgets. Reconsider if plans must change while running |
-| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. About 7,200 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
+| PostgreSQL with pgvector | One transaction switches an edition, and one query filters and ranks. 8,840 chunks do not need a special database | Qdrant, if the index grows past about 100,000 chunks and becomes slow |
 | Own citation check | It also needs to check edition and date. The Claude citation feature cannot be combined with typed output | None planned |
-| Hybrid search led by vectors | Measured: equal weights hurt, a small keyword weight does not | The weight is set again in Phase 5, on all acts and on questions with rare terms |
+| Hybrid search led by vectors | Measured on all acts: keywords help with numbers and rare words, equal weights hurt | A second model that re-ranks the first results, if real questions show that the right article is found but too low |
 | Retrieval without a language model | Search is deterministic, faster, cheaper and testable | Add a model step if measured results need re-ranking |
 | Fact Checker before risks, and a gate after the Writer | Risks should not be rated on wrong findings, and the Writer runs last, so its text needs a check too | None planned |
 | Events as the only state | One record serves state, trace, live view, resume and audit | – |
@@ -275,14 +304,15 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 This follows your suggested structure, with three changes:
 
 - `app/ports.py` holds the interfaces to the outside world, so the core never imports a database or an HTTP client.
-- `app/evaluation` holds only the metrics. Scripts and data are outside the application, in `scripts/` and `datasets/evaluation/`.
+- `app/evaluation` holds the measurements, started with `python -m app.evaluation`. The data is outside the application, in `datasets/evaluation/`.
 - `app/harness` contains the runtime and tool engine; `app/orchestration` contains planning, rework and the final gate. Folders appear when a phase fills them.
 
 ## 15. Known limits
 
-- The index covers twelve acts. Ministerial orders, court practice and Constitutional Court rulings are missing. The report says so.
+- The index covers thirteen acts. Ministerial orders, court practice and Constitutional Court rulings are missing. The report says so.
 - "In force" is not "applicable". Under art. 96 of the 2026 Constitution, older laws apply only as far as they do not contradict it.
 - If search misses an article, no check notices it. Searching in two languages and listing open points reduces this but does not remove it.
-- Kazakh and Russian texts of an article are not compared with each other.
+- The wording of the Kazakh and Russian texts of an article is not compared. The importer compares only which articles exist and which conditions the publisher attaches.
+- A law can apply to the past. Law 172-VIII of 15 March 2025, for example, changed five articles of the Civil Code from 1 January 2025. A question about February 2025 gets the text that was published at that time.
 - Scanned contracts are recognised and refused with an explanation. There is no text recognition in the first version.
 - No lawyer has reviewed this design or any test data.

@@ -1,10 +1,22 @@
 """Tables. Migrations are written by hand; a test checks that they produce exactly these tables."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, MetaData, String, func, text
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    LargeBinary,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -22,6 +34,7 @@ class Base(DeclarativeBase):
     type_annotation_map = {  # noqa: RUF012  # read by SQLAlchemy
         datetime: DateTime(timezone=True),
         dict[str, Any]: JSONB,
+        list[Any]: JSONB,
     }
 
 
@@ -115,3 +128,114 @@ class Content(Base):
     task_id: Mapped[UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), primary_key=True)
     ref: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of the content
     sealed: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class Document(Base):
+    """An uploaded contract. The file lies encrypted in the storage folder, under this ID."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name_sealed: Mapped[bytes] = mapped_column(LargeBinary)  # a file name often contains a person's name
+    kind: Mapped[str] = mapped_column(String(4))
+    size: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    delete_after: Mapped[datetime] = mapped_column(index=True)
+    parsed_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)  # clauses and hidden personal data
+
+
+class LawEdition(Base):
+    """One published text of an act in one language, and what the source says about it.
+
+    The source can correct a text without changing its date. Then the old row stays, no longer active.
+    """
+
+    __tablename__ = "law_editions"
+    __table_args__ = (
+        UniqueConstraint("act_id", "language", "edition_date", "content_sha256"),
+        Index(
+            "ix_law_editions_active", "language", "act_id", "edition_date", postgresql_where=text("active")
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    act_id: Mapped[str] = mapped_column(String(11))
+    language: Mapped[str] = mapped_column(String(3))
+    edition_date: Mapped[date]
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    document_id: Mapped[UUID]
+    title: Mapped[str] = mapped_column(Text)
+    act_type: Mapped[str] = mapped_column(Text)
+    act_number: Mapped[str | None] = mapped_column(Text)
+    adoption_date: Mapped[date | None]
+    applies_since: Mapped[date | None]
+    source_url: Mapped[str] = mapped_column(Text)
+    retrieved_at: Mapped[datetime]
+    status: Mapped[str] = mapped_column(String(20))
+    status_checked_at: Mapped[datetime]
+    out_of_force_since: Mapped[date | None]
+    next_edition_date: Mapped[date | None]
+    notices: Mapped[list[Any]]  # about the act as a whole
+    active: Mapped[bool] = mapped_column(server_default=text("true"))
+
+
+class LawArticle(Base):
+    """The words of one article. An article that did not change is one row for all editions."""
+
+    __tablename__ = "law_articles"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # hash of everything below
+    act_id: Mapped[str] = mapped_column(String(11))
+    language: Mapped[str] = mapped_column(String(3))
+    number: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+
+
+class LawEditionArticle(Base):
+    """An article in its place in one edition. Notices belong here: they come and go with editions."""
+
+    __tablename__ = "law_edition_articles"
+
+    edition_id: Mapped[UUID] = mapped_column(
+        ForeignKey("law_editions.id", ondelete="CASCADE"), primary_key=True
+    )
+    number: Mapped[str] = mapped_column(String(30), primary_key=True)
+    article_id: Mapped[str] = mapped_column(ForeignKey("law_articles.id"), index=True)
+    position: Mapped[int]
+    anchor: Mapped[str | None] = mapped_column(String(20))
+    headings: Mapped[list[Any]]
+    notices: Mapped[list[Any]]
+    conflicting: Mapped[bool]
+
+
+class LawPassage(Base):
+    """A part of an article with its vector: what search looks through."""
+
+    __tablename__ = "law_passages"
+
+    article_id: Mapped[str] = mapped_column(
+        ForeignKey("law_articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    text: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(60))  # vectors of two models are never compared
+    vector: Mapped[Any] = mapped_column(Vector(1024))
+
+
+class LawImport(Base):
+    """The import report: what was asked, what came of it, and what a person should look at."""
+
+    __tablename__ = "law_imports"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+    act_id: Mapped[str] = mapped_column(String(11))
+    language: Mapped[str] = mapped_column(String(3))
+    outcome: Mapped[str] = mapped_column(String(20))
+    edition_date: Mapped[date | None]
+    articles: Mapped[int]
+    new_articles: Mapped[int]
+    problems: Mapped[list[Any]]
+    warnings: Mapped[list[Any]]

@@ -49,6 +49,7 @@ _WRITTEN_DATE = {
     # "2015 жылғы 23 қарашадағы"
     Language.KZ: re.compile(r"\b(?P<year>\d{4})\s+ж\w*\.?\s+(?P<day>\d{1,2})\s+(?P<month>[а-яәғқңөұүһі]+)"),
 }
+_PRINTED_DATE = re.compile(r"\b(\d{2})\.(\d{2})\.(\d{4})\b")
 _NO_NUMBER = frozenset({"", "б/н", "н/ж"})
 
 
@@ -68,6 +69,20 @@ class Record(BaseModel):
     document_type_name_ru: str
     document_type_name_kz: str
     text_content: str
+
+
+def law_id(number: str, adopted: date) -> str:
+    """The site's ID of a law. Law 350-VIII of 14 July 2026 is Z2600000350."""
+    return f"Z{adopted:%y}{int(number.split('-')[0]):08d}"
+
+
+def first_published(record: Mapping[str, object], adopted: date) -> date | None:
+    """The day of the first official publication. The record lists newspapers and the electronic one."""
+    reference = str(record.get("publication_reference") or "")
+    if written_date(str(record.get("official_name")), Language.RU) != adopted:
+        return None  # another act, or a name in a new form
+    days = [date(int(year), int(month), int(day)) for day, month, year in _PRINTED_DATE.findall(reference)]
+    return min((day for day in days if day >= adopted), default=None)
 
 
 def parse_source_date(value: str) -> date:

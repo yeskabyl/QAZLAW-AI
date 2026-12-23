@@ -80,7 +80,7 @@ class Office:
         office = cls(Desk(session, runtime, law, document), model, journal, law)
         if document:
             clause_ids = tuple(clause.clause_id for clause in document.clauses)
-            parsed = ContractParsed(document_id="d1", clause_ids=clause_ids)
+            parsed = ContractParsed(document_id="d1", contract_ref="r1", clause_ids=clause_ids)
             await session.record((AgentId.CONTRACT_REVIEWER, parsed))
         if plan:
             accepted = PlanAccepted(plan=orchestrator.standard_plan(document is not None))
@@ -193,6 +193,12 @@ def test_all_nine_agents_are_configured_and_only_retrieval_works_without_a_model
     assert SPECS.keys() == set(AgentId)
     assert [agent_id for agent_id, spec in SPECS.items() if spec.model is None] == [AgentId.RETRIEVAL]
     assert all(tool.spec.side_effect.value == "read" for tool in TOOLS)
+
+
+def test_every_agent_whose_words_the_user_can_read_knows_the_language_of_the_answer() -> None:
+    inside = {AgentId.ORCHESTRATOR, AgentId.LEGAL_RESEARCHER, AgentId.RETRIEVAL}
+    told = {key for key, spec in SPECS.items() if "reply_language" in spec.input_model.model_fields}
+    assert told == set(AgentId) - inside
 
 
 def test_a_configuration_with_a_mistake_does_not_start() -> None:

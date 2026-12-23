@@ -19,8 +19,9 @@ from app.harness.contracts import AgentMessage, RetrievalQuery, TraceSpan
 from app.harness.limits import Meter
 from app.harness.model import ModelRequest
 from app.harness.session import TaskSession
-from app.ports import ConcurrentWrite, CoveredAct
+from app.ports import ConcurrentWrite, ContractRejected, CoveredAct
 from app.schemas.base import Language
+from app.schemas.contract import ParsedContract, Rejection
 from app.schemas.legal import Evidence, SearchHit
 from app.schemas.run import Budget
 from app.schemas.state import (
@@ -126,14 +127,15 @@ def _blocks(item: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 class MemoryStore:
-    def __init__(self) -> None:
+    def __init__(self, request: TaskRequest | None = None) -> None:
+        self.request = request or question()
         self.log: list[RecordedEvent] = []
 
     async def create(self, task_id: str, owner_id: str, request: TaskRequest) -> None:
         raise NotImplementedError
 
     async def load(self, task_id: str) -> TaskState:
-        return replay(TaskState(task_id=task_id, request=question()), self.log)
+        return replay(TaskState(task_id=task_id, request=self.request), self.log)
 
     async def append(self, events: Sequence[RecordedEvent]) -> None:
         if events[0].seq != len(self.log) + 1:
@@ -170,6 +172,7 @@ class FakeLaw:
 
     def __init__(self, *articles: Evidence) -> None:
         self.articles = {item.evidence_id: item for item in articles}
+        self.today: dict[str, Evidence | None] = {}  # articles that read differently today, or are gone
         self.asked: list[RetrievalQuery | tuple[str, str, Language, date]] = []
         self.fails: Exception | None = None
 
@@ -185,10 +188,31 @@ class FakeLaw:
 
     async def article(self, act_id: str, article: str, language: Language, as_of: date) -> Evidence | None:
         self.asked.append((act_id, article, language, as_of))
+        if as_of == TODAY and article in self.today:
+            return self.today[article]
         for item in self.articles.values():
             if (item.edition.act_id, item.article, item.edition.language) == (act_id, article, language):
                 return item
         return None
+
+    @property
+    def queries(self) -> list[RetrievalQuery]:
+        return [item for item in self.asked if isinstance(item, RetrievalQuery)]
+
+
+class FakeContracts:
+    """The parser. What it does not know was deleted."""
+
+    def __init__(self, **known: ParsedContract | Rejection) -> None:
+        self.known: dict[str, ParsedContract | Rejection] = dict(known)
+        self.asked: list[str] = []
+
+    async def parse(self, document_id: str) -> ParsedContract:
+        self.asked.append(document_id)
+        found = self.known.get(document_id, Rejection.DELETED)
+        if isinstance(found, Rejection):
+            raise ContractRejected(found)
+        return found
 
 
 def question(text: str = "How long may a review period be?") -> TaskRequest:
@@ -196,10 +220,10 @@ def question(text: str = "How long may a review period be?") -> TaskRequest:
 
 
 async def running_session(
-    budget: Budget = AMPLE, events: Iterable[RecordedEvent] = ()
+    budget: Budget = AMPLE, events: Iterable[RecordedEvent] = (), request: TaskRequest | None = None
 ) -> tuple[TaskSession, MemoryStore, MemoryJournal]:
     """A task that a worker has just started."""
-    store, journal = MemoryStore(), MemoryJournal()
+    store, journal = MemoryStore(request), MemoryJournal()
     store.log.extend(events)
     state = await store.load("t1")
     session = TaskSession(state, store, journal, Meter(budget, used=state.used), clock=lambda: NOW)

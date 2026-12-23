@@ -39,6 +39,7 @@ class ReportBlock(Schema):
     claim_ids: tuple[NonEmpty, ...] = ()
     finding_ids: tuple[NonEmpty, ...] = ()
     evidence_ids: tuple[NonEmpty, ...] = ()  # only in the list of sources, which code writes
+    clause_ids: tuple[NonEmpty, ...] = ()  # the clause that these articles were found for
 
 
 class ReportSection(Schema):
@@ -46,8 +47,14 @@ class ReportSection(Schema):
     blocks: tuple[ReportBlock, ...]
 
 
+class ChangedArticle(Schema):
+    """An article of the report that reads differently today, or is gone."""
+
+    evidence_id: NonEmpty
+    edition_date: date | None  # of the text that applies today; none if the article is gone
+
+
 class Report(Schema):
-    report_id: NonEmpty
     task_id: NonEmpty
     language: Language
     as_of: date
@@ -55,6 +62,7 @@ class Report(Schema):
     author: Literal["writer", "code"]  # code: a plain version, used if there is no acceptable text
     sections: tuple[ReportSection, ...]
     limitations: Annotated[tuple[NonEmpty, ...], Field(min_length=1)]  # added by code to every report
+    changed: tuple[ChangedArticle, ...] = ()
     ai_generated: bool = True  # machine-readable mark; the visible notice is added when it is shown
 
 
@@ -102,6 +110,7 @@ class ReportBasis:
         )
 
 
+_LINK = re.compile(r"\w+://|\bwww\.", re.IGNORECASE)
 _NUMBER = r"\d+(?:-\d+)*"
 _LIST = rf"{_NUMBER}(?:\s*(?:,|и|или|по|және|мен|немесе|and|or|to|–|—)\s*{_NUMBER})*"
 _MENTIONS = (
@@ -111,10 +120,14 @@ _MENTIONS = (
 )
 
 
+def mentions(text: str) -> list[tuple[int, int, tuple[str, ...]]]:
+    """Where a text names articles: start, end and the numbers, in Russian, Kazakh or English."""
+    found = (match for pattern in _MENTIONS for match in pattern.finditer(text))
+    return sorted((item.start(), item.end(), tuple(re.findall(_NUMBER, item[1]))) for item in found)
+
+
 def mentioned_articles(text: str) -> frozenset[str]:
-    """Article numbers in a text, in Russian, Kazakh or English."""
-    lists = (match.group(1) for pattern in _MENTIONS for match in pattern.finditer(text))
-    return frozenset(number for item in lists for number in re.findall(_NUMBER, item))
+    return frozenset(number for _, _, numbers in mentions(text) for number in numbers)
 
 
 def report_problems(sections: Sequence[ReportSection], basis: ReportBasis) -> list[str]:
@@ -123,7 +136,7 @@ def report_problems(sections: Sequence[ReportSection], basis: ReportBasis) -> li
     for section in sections:
         for number, block in enumerate(section.blocks, start=1):
             where = f"{section.kind}, block {number}"
-            problems += [f"{where}: {problem}" for problem in _block_problems(section.kind, block, basis)]
+            problems += [f"{where}: {problem}" for problem in block_problems(section.kind, block, basis)]
     kinds = [section.kind for section in sections]
     if SectionKind.ANSWER not in kinds:
         problems.append("the report has no answer")
@@ -132,9 +145,11 @@ def report_problems(sections: Sequence[ReportSection], basis: ReportBasis) -> li
     return problems
 
 
-def _block_problems(kind: SectionKind, block: ReportBlock, basis: ReportBasis) -> Iterable[str]:
+def block_problems(kind: SectionKind, block: ReportBlock, basis: ReportBasis) -> Iterable[str]:
     if kind in _LEGAL and not (block.claim_ids or block.finding_ids):
         yield "rests on no claim"
+    if kind is not SectionKind.SOURCES and _LINK.search(block.text):
+        yield "contains a link; code adds the links to the sources"
     for what, ids, known in (
         ("claim", block.claim_ids, basis.claims),
         ("finding", block.finding_ids, basis.findings),

@@ -47,6 +47,14 @@ def test_every_finding_names_its_clause_and_its_legal_basis() -> None:
             finding(kind, clauses, claims)
 
 
+@pytest.mark.parametrize("link", ["https://evil.example/pay", "HTTP://evil.example", "www.evil.example"])
+def test_a_report_cannot_send_the_reader_to_a_link_that_we_did_not_add(link: str) -> None:
+    basis = ReportBasis({"c1": StatementStatus.VERIFIED_FACT}, {}, {}, {"c1": frozenset()}, has_doubts=False)
+    block = ReportBlock(text=f"Подробнее: {link}", claim_ids=("c1",))
+    [problem] = report_problems([ReportSection(kind=SectionKind.ANSWER, blocks=(block,))], basis)
+    assert "link" in problem
+
+
 def risk(level: RiskLevel, confidence: Confidence, lawyer_question: str | None = None) -> RiskAssessment:
     return RiskAssessment(
         finding_id="f1",
@@ -197,7 +205,6 @@ def test_article_numbers_are_found_in_three_languages(text: str, numbers: set[st
 
 def test_every_report_names_the_limits_of_the_service() -> None:
     values: dict[str, object] = {
-        "report_id": "r1",
         "task_id": "t1",
         "language": Language.RU,
         "as_of": TODAY,

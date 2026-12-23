@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     )
     model_name: str = "claude-opus-5-6"
 
+    # How we introduce ourselves to the source of the legislation. Add an address for questions if you like.
+    user_agent: str = "legal-research-importer/0.1"
+    law_refresh_hours: Annotated[int, Field(ge=0, le=168)] = 24  # 0 switches the regular check off
+
     storage_dir: Path = Path("../data/documents")
     embedding_dir: Path = Path("../models/bge-m3")
 

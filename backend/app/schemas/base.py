@@ -4,6 +4,7 @@ Schemas are immutable. An agent receives data and returns new data, so no agent 
 another agent has already produced.
 """
 
+from datetime import timedelta, timezone
 from enum import StrEnum
 from typing import Annotated
 
@@ -13,6 +14,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 class Schema(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+
+# The whole country has had one time since March 2024. "Today" and the times in reports use it.
+KAZAKHSTAN = timezone(timedelta(hours=5))
 
 # How often the fact checker may send claims back before the result is shown as it is.
 MAX_REWORK_CYCLES = 2

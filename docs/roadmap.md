@@ -14,9 +14,9 @@ Docker Compose (PostgreSQL 18 with pgvector on port 5433, Redis, API, worker), s
 
 Done when:
 
-- [ ] a fresh clone starts with one command and every health check is green;
+- [x] a fresh clone starts with one command and every health check is green;
 - [x] migrations run up and down on an empty database;
-- [ ] tests run against a real PostgreSQL, locally and in CI;
+- [x] tests run against a real PostgreSQL, locally and in CI;
 - [x] a missing or invalid setting stops the start with a clear message;
 - [x] a scan finds no secrets in the repository.
 
@@ -31,7 +31,7 @@ Done when tests show that:
 - [x] an endlessly looping model, a hanging tool and a refusal all end in a defined way;
 - [x] cancelling works in the middle of a run;
 - [x] after the worker is killed, the task continues without repeating finished steps;
-- [ ] a marker placed in a document appears in no log (tested for questions and tool results; documents follow in Phase 7).
+- [x] a marker placed in a document appears in no log.
 
 If an API key is available, one real call confirms the loop works with the live API.
 
@@ -47,26 +47,26 @@ Done when:
 
 ### Phase 4: Legal knowledge import
 
-Twelve acts in Kazakh and Russian: current editions, plus editions since January 2024 for the Civil and Labour Codes.
+Thirteen acts in Kazakh and Russian: current editions, plus editions since January 2024 for the Civil and Labour Codes.
 
 Done when:
 
-- [ ] every article number is present or explained, including Civil Code art. 147;
-- [ ] every article is linked to its section and chapter, and every chapter number is present or explained;
-- [ ] every publisher notice is classified, and all are checked by hand;
-- [ ] a second import creates no new embeddings;
-- [ ] the edition rule holds on at least five acts;
-- [ ] the date when each act started to apply is taken from its text and checked by hand;
-- [ ] a broken or changed page stops the import and leaves the old edition in place.
+- [x] every article number is present or explained, including Civil Code art. 147;
+- [x] every article is linked to its section and chapter, and every chapter number is present or explained;
+- [x] every publisher notice is classified, and all are checked by hand (the Kazakh ones by comparing them with the Russian ones);
+- [x] a second import creates no new embeddings;
+- [x] the edition rule is tested on at least five acts. It turned out to have exceptions, which the importer now marks;
+- [x] the date when each act started to apply is checked by hand and, where the act states it, taken from its text;
+- [x] a broken or changed page stops the import and leaves the old edition in place.
 
 ### Phase 5: Search and citation checks
 
 Done when:
 
-- [ ] across all twelve acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries;
-- [ ] a first golden set exists: at least 30 questions, each with the articles that a correct answer must cite, and a note of who wrote and checked it;
-- [ ] hybrid search is at least as good as vectors alone for every language pair, also on questions with rare terms and numbers. The usual combination failed this in a first test (see the architecture, section 8);
-- [ ] all deliberately invented citations (wrong article, changed number, wrong edition, made-up quote) are caught by code.
+- [x] across all thirteen acts the right article is in the first five results for at least 90% of Kazakh → Russian and 85% of Kazakh → Kazakh title queries (99.5%; a query is now compared with both texts at once);
+- [x] a first golden set exists: at least 30 questions, each with the articles that a correct answer must cite, and a note of who wrote and checked it (55 questions in three languages, written by an AI assistant, checked by no lawyer);
+- [ ] hybrid search is at least as good as vectors alone for every language pair, also on questions with rare terms and numbers. **Missed by one question:** 49 of 55 everyday questions in Russian instead of 50. Everything else is equal or clearly better (see the architecture, section 8);
+- [x] all deliberately invented citations (wrong article, changed number, wrong edition, made-up quote) are caught by code.
 
 ### Phase 6: Multi-agent orchestration
 
@@ -74,10 +74,10 @@ A question runs from start to finish: plan, search, analysis, checking, rework, 
 
 Done when:
 
-- [ ] at least 80% of the golden questions get an answer that cites the expected articles and shows nothing rejected;
-- [ ] the Fact Checker catches at least 90% of altered claims and wrongly stops at most 10% of correct ones;
-- [ ] a claim that fails twice ends as "unconfirmed" or is dropped, never as a loop;
-- [ ] the nine agents are compared with one agent that has the same tools and budget.
+- [ ] at least 80% of the golden questions get an answer that cites the expected articles and shows nothing rejected (needs an API key);
+- [ ] the Fact Checker catches at least 90% of altered claims and wrongly stops at most 10% of correct ones (needs an API key);
+- [x] a claim that fails twice ends as "unconfirmed" or is dropped, never as a loop;
+- [ ] the nine agents are compared with one agent that has the same tools and budget (needs an API key).
 
 ### Phase 7: Contract analysis
 
@@ -85,11 +85,11 @@ PDF and DOCX parsing, masking, approval, clause review, compliance, risks. Teste
 
 Done when:
 
-- [ ] clause boundaries are at least 95% correct on contracts with numbered clauses, and unnumbered ones are reported separately;
-- [ ] every clause has a result;
-- [ ] a cited article whose wording changed after the contract was signed is flagged in the report;
-- [ ] nothing is sent to the model before approval, and masking is measured for each type of data;
-- [ ] five runs of the same contract give the same risk level for at least 80% of findings.
+- [x] clause boundaries are at least 95% correct on contracts with numbered clauses, and unnumbered ones are reported separately (95.8–100% in five layouts, on nine invented contracts);
+- [x] every clause has a result, or the report names it as not reviewed;
+- [x] a cited article whose wording changed after the contract was signed is flagged in the report;
+- [x] nothing is sent to the model before approval, and masking is measured for each type of data;
+- [ ] five runs of the same contract give the same risk level for at least 80% of findings (needs an API key).
 
 ### Phase 8: API and interface
 

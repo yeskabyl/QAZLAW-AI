@@ -6,6 +6,7 @@ few seconds, so a lost signal, or a Redis that is down, costs time and nothing e
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 
 WORK = "qazlaw:work"
 _LOST = (RedisError, OSError)
+_PAUSE_S = 10.0  # a failed attempt takes seconds, and a task sends a signal with every event
 
 
 def task_channel(task_id: str) -> str:
@@ -41,12 +43,16 @@ class Listener:
 class Signals:
     def __init__(self, redis: Redis) -> None:
         self._redis = redis
+        self._quiet_until = 0.0
 
     async def send(self, channel: str) -> None:
+        if time.monotonic() < self._quiet_until:
+            return
         try:
             await self._redis.publish(channel, "")
         except _LOST:
             log.warning("signal_not_sent", extra={"service": "redis"})
+            self._quiet_until = time.monotonic() + _PAUSE_S
 
     @asynccontextmanager
     async def listen(self, channel: str) -> AsyncIterator[Listener]:

@@ -62,6 +62,18 @@ def test_an_announced_change_matters_only_from_its_date() -> None:
     assert check_currency(source, date(2027, 1, 1)).currency is Currency.UNCONFIRMED
 
 
+def test_a_wording_printed_too_early_counts_only_from_its_date() -> None:
+    notice = Notice(text="Printed on the day the law was signed.", applies_from=date(2026, 7, 21))
+    article = evidence(edition=edition(on=date(2026, 7, 8)), notices=(notice,))
+    assert check_currency(article, date(2026, 7, 20)).currency is Currency.UNCONFIRMED
+    assert check_currency(article, date(2026, 7, 21)).currency is Currency.IN_FORCE
+
+
+def test_a_notice_that_only_informs_changes_nothing() -> None:
+    confirmed = Notice(text="Found constitutional.", only_information=True)
+    assert check_currency(evidence(notices=(confirmed,)), TODAY).currency is Currency.IN_FORCE
+
+
 def test_an_adopted_act_does_not_apply_before_its_effective_date() -> None:
     """The dates of the 2026 Constitution: adopted on 15 March, applied from 1 July."""
     source = evidence(edition=edition(on=date(2026, 3, 15)), effective_date=date(2026, 7, 1))
@@ -79,6 +91,9 @@ def test_a_repealed_act_was_in_force_before_its_repeal() -> None:
 
 def test_typography_does_not_break_a_correct_quote() -> None:
     assert problems('не превышает 3 (трёх) месяцев - кроме\n"особых случаев"') == ()
+    latin_letters = QUOTE.replace("с", "c").replace("е", "e")
+    assert latin_letters != QUOTE
+    assert problems(latin_letters) == ()
 
 
 @pytest.mark.parametrize(

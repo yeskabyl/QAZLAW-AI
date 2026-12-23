@@ -1,0 +1,289 @@
+# Everyday questions with the articles that search should find for them.
+#
+# Origin: written by an AI assistant for this project on 23 December 2026, after reading each of the articles in
+# the editions of that day. No lawyer has reviewed the set, and no native speaker has proofread the Kazakh
+# questions. Use it to compare search methods. It does not say what the right legal answer is, and other
+# articles can matter too.
+#
+# "articles": finding any one of them counts. The questions use everyday words on purpose, not those of the law.
+
+- id: labour-probation
+  articles: ["K1500000414:36"]
+  rus: Какой максимальный испытательный срок можно установить новому сотруднику?
+  kaz: Жаңа қызметкерге ең көп дегенде қанша уақыт сынақ мерзімін белгілеуге болады?
+  eng: What is the longest probation period an employer can set for a new employee?
+- id: labour-resignation
+  articles: ["K1500000414:56"]
+  rus: За сколько времени нужно предупредить работодателя, если я хочу уволиться?
+  kaz: Жұмыстан өз еркіммен шықсам, жұмыс берушіге қанша уақыт бұрын ескертуім керек?
+  eng: How much notice must I give if I want to quit my job?
+- id: labour-dismissal-while-sick
+  articles: ["K1500000414:54"]
+  rus: Могут ли меня уволить, пока я на больничном?
+  kaz: Еңбекке уақытша жарамсыз болып жүргенде мені жұмыстан шығара ала ма?
+  eng: Can my employer dismiss me while I am on sick leave?
+- id: labour-annual-leave
+  articles: ["K1500000414:88"]
+  rus: Сколько дней оплачиваемого отпуска положено работнику в год?
+  kaz: Қызметкерге жылына неше күн ақылы демалыс беріледі?
+  eng: How many days of paid annual leave is an employee entitled to?
+- id: labour-unused-leave
+  articles: ["K1500000414:96"]
+  rus: Выплачивают ли деньги за неиспользованный отпуск при увольнении?
+  kaz: Жұмыстан шыққанда пайдаланылмаған демалыс үшін ақша төлене ме?
+  eng: Is unused leave paid out when employment ends?
+- id: labour-overtime-limit
+  articles: ["K1500000414:78"]
+  rus: Сколько часов в день можно работать сверхурочно?
+  kaz: Тәулігіне неше сағат үстеме жұмыс істеуге болады?
+  eng: How many hours of overtime per day are allowed?
+- id: labour-overtime-pay
+  articles: ["K1500000414:108"]
+  rus: Во сколько раз больше должны платить за переработку?
+  kaz: Үстеме жұмысқа қанша еселеп төлеу керек?
+  eng: What is the minimum pay rate for overtime?
+- id: labour-pay-day
+  articles: ["K1500000414:113"]
+  rus: До какого числа работодатель обязан выплатить зарплату за прошлый месяц?
+  kaz: Жұмыс беруші өткен айдың жалақысын қай уақытқа дейін төлеуі тиіс?
+  eng: By when must an employer pay wages for the previous month?
+- id: labour-redundancy-pay
+  articles: ["K1500000414:131"]
+  rus: Какую компенсацию должны выплатить при сокращении штата?
+  kaz: Штат қысқарғанда қандай өтемақы төленеді?
+  eng: What compensation is due when an employee is made redundant?
+- id: labour-remote-work
+  articles: ["K1500000414:138"]
+  rus: Как оформить удалённую работу сотрудника из дома?
+  kaz: Қызметкердің үйден қашықтан жұмыс істеуін қалай рәсімдейді?
+  eng: What are the rules for an employee working from home?
+- id: labour-reprimand-deadline
+  articles: ["K1500000414:66"]
+  rus: В течение какого времени после нарушения работнику могут объявить выговор?
+  kaz: Тәртіп бұзғаннан кейін қанша уақыт ішінде қызметкерге сөгіс жариялауға болады?
+  eng: How long after misconduct can an employer still impose a disciplinary penalty?
+- id: labour-childcare-leave
+  articles: ["K1500000414:100", "K1500000414:99"]
+  rus: Может ли отец взять отпуск по уходу за ребёнком до трёх лет?
+  kaz: Әкесі бала үш жасқа толғанша оны күту демалысын ала ала ма?
+  eng: Can the father take childcare leave until the child is three?
+- id: labour-minimum-age
+  articles: ["K1500000414:31"]
+  rus: С какого возраста подросток может официально устроиться на работу?
+  kaz: Жасөспірім неше жастан ресми жұмысқа тұра алады?
+  eng: At what age can a teenager sign an employment contract?
+- id: labour-non-compete
+  articles: ["K1500000414:29"]
+  rus: Можно ли запретить бывшему сотруднику работать у конкурента?
+  kaz: Бұрынғы қызметкерге бәсекелес компанияда жұмыс істеуге тыйым салуға бола ма?
+  eng: Can an employer forbid an employee to work for a competitor?
+
+- id: civil-limitation
+  articles: ["K940001000_:178"]
+  rus: Сколько лет есть на подачу иска о взыскании долга?
+  kaz: Қарызды өндіру туралы талап қоюға неше жыл беріледі?
+  eng: How many years do I have to sue for an unpaid debt?
+- id: civil-excessive-penalty
+  articles: ["K940001000_:297"]
+  rus: Может ли суд снизить слишком большую пеню по договору?
+  kaz: Сот шарт бойынша тым жоғары өсімпұлды азайта ала ма?
+  eng: Can a court reduce an excessive contractual penalty?
+- id: civil-force-majeure
+  articles: ["K940001000_:359"]
+  rus: Отвечает ли компания за срыв договора из-за форс-мажора?
+  kaz: Форс-мажор салдарынан шарт орындалмаса, компания жауап бере ме?
+  eng: Is a company liable if force majeure prevents it from performing a contract?
+- id: civil-late-payment
+  articles: ["K940001000_:353"]
+  rus: Что должен заплатить должник за просрочку возврата денег, если в договоре нет пени?
+  kaz: Шартта өсімпұл көрсетілмесе, ақшаны кешіктіріп қайтарған борышкер не төлейді?
+  eng: What does a debtor owe for paying late if the contract sets no penalty?
+- id: civil-essential-terms
+  articles: ["K940001000_:393"]
+  rus: Какие условия обязательно должны быть в договоре, чтобы он считался заключённым?
+  kaz: Шарт жасалған деп саналуы үшін онда қандай талаптар міндетті түрде болуы керек?
+  eng: Which terms must be agreed for a contract to be concluded?
+- id: civil-withdrawal
+  articles: ["K940001000_:404", "K940001000_:401"]
+  rus: Когда можно отказаться от договора в одностороннем порядке?
+  kaz: Шарттан біржақты тәртіппен қашан бас тартуға болады?
+  eng: When may one party withdraw from a contract unilaterally?
+- id: civil-surety
+  articles: ["K940001000_:332", "K940001000_:330"]
+  rus: В каком объёме поручитель отвечает по чужому кредиту?
+  kaz: Кепіл болушы басқа адамның несиесі бойынша қандай көлемде жауап береді?
+  eng: How far is a surety liable for someone else's loan?
+- id: civil-honour
+  articles: ["K940001000_:143"]
+  rus: Как добиться опровержения, если обо мне написали ложь в газете?
+  kaz: Газетте мен туралы өтірік жазылса, оны теріске шығаруды қалай талап етемін?
+  eng: How can I get a false statement about me in a newspaper retracted?
+- id: civil-minor
+  articles: ["K940001000_:22"]
+  rus: Может ли шестнадцатилетний сам заключить сделку без согласия родителей?
+  kaz: Он алты жасар жасөспірім ата-анасының келісімінсіз мәміле жасай ала ма?
+  eng: Can a sixteen-year-old enter into a transaction without parental consent?
+- id: civil-written-form
+  articles: ["K940001000_:152", "K940001000_:153"]
+  rus: В каких случаях сделку обязательно оформлять письменно?
+  kaz: Қандай жағдайда мәмілені міндетті түрде жазбаша жасау керек?
+  eng: Which transactions must be made in writing?
+
+- id: sale-defects
+  articles: ["K990000409_:428", "Z100000274_:15"]
+  rus: Что может потребовать покупатель, если товар оказался с браком?
+  kaz: Тауар ақаулы болып шықса, сатып алушы не талап ете алады?
+  eng: What can a buyer demand if the goods turn out to be defective?
+- id: lease-without-term
+  articles: ["K990000409_:545"]
+  rus: За сколько нужно предупредить арендатора, если срок аренды помещения не указан?
+  kaz: Жалға беру мерзімі көрсетілмесе, жалға алушыға қанша уақыт бұрын ескерту керек?
+  eng: How much notice is needed to end a lease of premises that has no fixed term?
+- id: lease-early-end
+  articles: ["K990000409_:556"]
+  rus: Когда арендодатель может досрочно расторгнуть договор аренды?
+  kaz: Жалға беруші жалдау шартын қашан мерзімінен бұрын бұза алады?
+  eng: When can a landlord terminate a lease early?
+- id: loan-without-date
+  articles: ["K990000409_:722"]
+  rus: Когда нужно вернуть долг, если в расписке не указан срок?
+  kaz: Қолхатта мерзім көрсетілмесе, қарызды қашан қайтару керек?
+  eng: When must a loan be repaid if the contract sets no date?
+- id: loan-receipt
+  articles: ["K990000409_:716"]
+  rus: Достаточно ли расписки для подтверждения займа?
+  kaz: Қарыз бергенін растау үшін қолхат жеткілікті ме?
+  eng: Is a signed receipt enough to prove a loan?
+- id: services-withdrawal
+  articles: ["K990000409_:686"]
+  rus: Можно ли отказаться от договора услуг и вернуть деньги?
+  kaz: Қызмет көрсету шартынан бас тартып, ақшаны қайтаруға бола ма?
+  eng: Can a client cancel a services contract?
+- id: harm-by-car
+  articles: ["K990000409_:931"]
+  rus: Кто возмещает вред, если пешехода сбила машина?
+  kaz: Жаяу жүргіншіні көлік қағып кетсе, зиянды кім өтейді?
+  eng: Who must compensate a pedestrian hit by a car?
+- id: moral-damage
+  articles: ["K990000409_:951", "K990000409_:952"]
+  rus: Что считается моральным вредом и когда его возмещают?
+  kaz: Моральдық зиян деген не және ол қашан өтеледі?
+  eng: What counts as moral damage and when is it compensated?
+- id: inheritance-mandatory-share
+  articles: ["K990000409_:1069"]
+  rus: Кто имеет право на долю в наследстве вопреки завещанию?
+  kaz: Өсиетке қарамастан мұрадан кім үлес алуға құқылы?
+  eng: Who is entitled to a share of an estate despite the will?
+- id: inheritance-notary
+  articles: ["K990000409_:1050"]
+  rus: Нужно ли заверять завещание у нотариуса?
+  kaz: Өсиетті нотариусқа куәландыру керек пе?
+  eng: Does a will have to be notarised?
+- id: gift-revoked
+  articles: ["K990000409_:512"]
+  rus: Можно ли забрать подарок обратно?
+  kaz: Сыйға берілген затты қайтарып алуға бола ма?
+  eng: Can a gift be revoked?
+
+- id: consumer-wrong-size
+  articles: ["Z100000274_:14", "Z100000274_:30"]
+  rus: Можно ли вернуть в магазин одежду, которая не подошла по размеру?
+  kaz: Өлшемі келмеген киімді дүкенге қайтаруға бола ма?
+  eng: Can I return clothes to a shop because they do not fit?
+- id: data-consent
+  articles: ["Z1300000094:7", "Z1300000094:8"]
+  rus: Нужно ли согласие человека на обработку его персональных данных?
+  kaz: Адамның дербес деректерін өңдеуге оның келісімі керек пе?
+  eng: Is consent required to process someone's personal data?
+- id: data-abroad
+  articles: ["Z1300000094:16", "Z1300000094:12"]
+  rus: Можно ли передавать данные клиентов на серверы за границей?
+  kaz: Клиенттердің деректерін шетелдегі серверлерге беруге бола ма?
+  eng: May customer data be transferred to servers abroad?
+- id: ai-labels
+  articles: ["Z2500000230:21"]
+  rus: Нужно ли помечать картинки, созданные нейросетью?
+  kaz: Нейрожелі жасаған суреттерді белгілеу керек пе?
+  eng: Do AI-generated images have to be labelled?
+- id: ai-copyright
+  articles: ["Z2500000230:23"]
+  rus: Кому принадлежит авторское право на текст, написанный нейросетью?
+  kaz: Жасанды интеллект жазған мәтіннің авторлық құқығы кімде?
+  eng: Is a work created with artificial intelligence protected by copyright?
+- id: language-of-contract
+  articles: ["Z970000151_:15"]
+  rus: На каком языке нужно составлять договор с иностранной компанией?
+  kaz: Шетелдік компаниямен шартты қай тілде жасау керек?
+  eng: In which language must a contract with a foreign company be written?
+- id: llp-capital
+  articles: ["Z980000220_:23"]
+  rus: Какой минимальный уставный капитал нужен для ТОО?
+  kaz: ЖШС үшін жарғылық капиталдың ең төменгі мөлшері қандай?
+  eng: What is the minimum charter capital of a limited liability partnership?
+- id: llp-sale-of-share
+  articles: ["Z980000220_:31"]
+  rus: Могу ли я продать свою долю в ТОО постороннему человеку, не предлагая её партнёрам?
+  kaz: ЖШС-дағы үлесімді серіктестеріме ұсынбай, бөтен адамға сата аламын ба?
+  eng: Must a partner offer their share to the other partners before selling it to an outsider?
+- id: housing-flood
+  articles: ["Z970000094_:39"]
+  rus: Соседи сверху затопили квартиру, кто оплатит ремонт?
+  kaz: Жоғарғы қабаттағы көршілер пәтерді су басып қалдырды, жөндеуді кім төлейді?
+  eng: My upstairs neighbours flooded my flat. Who pays for the repair?
+- id: housing-fees
+  articles: ["Z970000094_:34-1"]
+  rus: Обязан ли владелец квартиры платить взносы на содержание дома?
+  kaz: Пәтер иесі үйді күтіп-ұстауға жарна төлеуге міндетті ме?
+  eng: Does a flat owner have to pay contributions for running the building?
+- id: law-against-code
+  articles: ["Z1600000480:12"]
+  rus: Что применять, если закон противоречит кодексу?
+  kaz: Заң кодекске қайшы келсе, қайсысы қолданылады?
+  eng: Which rule prevails if a law contradicts a code?
+- id: law-retroactive
+  articles: ["Z1600000480:43"]
+  rus: Действует ли новый закон на отношения, возникшие до его принятия?
+  kaz: Жаңа заң ол қабылданғанға дейінгі қатынастарға қолданыла ма?
+  eng: Does a new law apply to events before it took effect?
+
+- id: court-place
+  articles: ["K1500000377:29"]
+  rus: В какой суд подавать иск, если ответчик живёт в другом городе?
+  kaz: Жауапкер басқа қалада тұрса, талап арызды қай сотқа беру керек?
+  eng: In which court should I file a claim if the defendant lives in another city?
+- id: court-appeal
+  articles: ["K1500000377:403"]
+  rus: Сколько времени есть на апелляцию решения суда?
+  kaz: Сот шешіміне апелляция беруге қанша уақыт беріледі?
+  eng: How long do I have to appeal a court decision?
+- id: court-order-cancelled
+  articles: ["K1500000377:142"]
+  rus: Как отменить судебный приказ?
+  kaz: Сот бұйрығының күшін қалай жоюға болады?
+  eng: How can a court order for payment be cancelled?
+- id: business-size
+  articles: ["K1500000375:24"]
+  rus: По каким критериям бизнес относится к малому?
+  kaz: Бизнес қандай өлшемшарттар бойынша шағын болып саналады?
+  eng: What makes a company a small business?
+- id: business-unfair-competition
+  articles: ["K1500000375:177"]
+  rus: Что считается недобросовестной конкуренцией?
+  kaz: Жосықсыз бәсекелестік деген не?
+  eng: What is unfair competition?
+
+- id: constitution-innocence
+  articles: ["K2600000000:19"]
+  rus: Обязан ли обвиняемый доказывать свою невиновность?
+  kaz: Айыпталушы өзінің кінәсіздігін дәлелдеуге міндетті ме?
+  eng: Does an accused person have to prove their innocence?
+- id: constitution-privacy
+  articles: ["K2600000000:21"]
+  rus: Защищает ли Конституция тайну переписки и личные данные?
+  kaz: Хат жазысу құпиясы мен жеке деректер Конституциямен қорғала ма?
+  eng: Does the Constitution protect private correspondence and personal data?
+- id: constitution-president
+  articles: ["K2600000000:43"]
+  rus: На сколько лет избирается президент Казахстана?
+  kaz: Қазақстан Президенті неше жылға сайланады?
+  eng: For how many years is the President of Kazakhstan elected?

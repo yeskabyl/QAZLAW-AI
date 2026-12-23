@@ -374,6 +374,7 @@ async def test_without_redis_everything_still_works_only_slower(
     service = TaskService(PostgresTasks(platform.container.sessions, dead))
     with caplog.at_level(logging.WARNING):
         task_id = await service.create(await platform.user(), question())
+        await dead.send(WORK)  # so soon after a failure it does not even try, because trying takes seconds
         async with dead.listen(WORK) as listener:
             await listener.wait(0.01)
     assert await platform.worker(Simple(finish)).run_next()
