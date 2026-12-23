@@ -1,7 +1,7 @@
 """Starts the reader in a process of its own: with limits, without our settings and secrets.
 
-If a hostile file breaks the reader, only this process is lost. It could still see what the user of the worker
-can see, so a public installation should run it in a stronger sandbox (docs/architecture.md, section 10).
+If a hostile file breaks the reader, only this process is lost. It could still see what the user who started
+it can see. In Docker that is nothing: there the reader runs in a container of its own, see ``apart.py``.
 """
 
 import os
@@ -53,7 +53,12 @@ class _Refusal(Schema):
 
 
 def read_file(kind: FileKind, data: bytes, time_limit_s: float = TIME_LIMIT_S) -> ReadText:
-    """Raises ``ContractRejected``. What comes back is checked like any other untrusted input."""
+    """Raises ``ContractRejected``."""
+    return understood(answer_to(kind, data, time_limit_s))
+
+
+def answer_to(kind: FileKind, data: bytes, time_limit_s: float = TIME_LIMIT_S) -> bytes:
+    """What the reader says about a file, as JSON. Nobody has checked it yet."""
     needed = {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ}  # Windows
     try:
         done = subprocess.run(
@@ -65,14 +70,19 @@ def read_file(kind: FileKind, data: bytes, time_limit_s: float = TIME_LIMIT_S) -
             env=needed,
             check=False,
         )
-    except subprocess.TimeoutExpired as error:
-        raise ContractRejected(Rejection.TOO_LONG) from error
+    except subprocess.TimeoutExpired:
+        return _Refusal(reason=Rejection.TOO_LONG).model_dump_json().encode()
+    return done.stdout or _Refusal(reason=Rejection.BROKEN).model_dump_json().encode()
+
+
+def understood(answer: bytes) -> ReadText:
+    """What comes back is checked like any other untrusted input. Raises ``ContractRejected``."""
     try:
-        return ReadText.model_validate_json(done.stdout)
+        return ReadText.model_validate_json(answer)
     except ValidationError:
         pass
     try:
-        reason = _Refusal.model_validate_json(done.stdout).reason
+        reason = _Refusal.model_validate_json(answer).reason
     except ValidationError:
         reason = Rejection.BROKEN
     raise ContractRejected(reason)

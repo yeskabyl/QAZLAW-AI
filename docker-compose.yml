@@ -1,12 +1,24 @@
 # The whole platform. Start it with:  docker compose up -d --build --wait
 #
 # No setup is needed: the first start creates random secrets in a volume. Settings you may want to change
-# are listed in .env.example.
+# are listed in .env.example. For a server on the internet add docker-compose.server.yml, see
+# docs/deployment.md.
 name: qazlaw-ai
 
-x-backend: &backend
+x-logs: &logs
+  driver: local # keeps the last 100 MB of each container; the usual driver never deletes anything
+
+x-image: &image
   image: qazlaw-ai
-  build: .
+  pull_policy: never # it is built here, by the service "secrets", which starts first
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logs
+
+x-backend: &backend
+  <<: *image
   environment: &environment
     QAZLAW_ENVIRONMENT: ${QAZLAW_ENVIRONMENT:-development}
     QAZLAW_SECRETS_DIR: /run/qazlaw
@@ -18,19 +30,16 @@ x-backend: &backend
     QAZLAW_COOKIE_SECURE: ${QAZLAW_COOKIE_SECURE:-false} # http://localhost has no TLS
     QAZLAW_LAW_REFRESH_HOURS: ${QAZLAW_LAW_REFRESH_HOURS:-24}
     QAZLAW_USER_AGENT: ${QAZLAW_USER_AGENT:-legal-research-importer/0.1}
-  volumes: &volumes
+  volumes:
     - secrets:/run/qazlaw:ro
     - documents:/data/documents
     - models:/models
   networks: [back]
-  read_only: true
-  tmpfs: [/tmp]
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
 
 services:
   secrets:
     <<: *backend
+    build: . # only here, or the same image would be built once for every service
     command: [python, -m, app.core.init_secrets, /run/qazlaw]
     volumes: ["secrets:/run/qazlaw"]
 
@@ -46,6 +55,7 @@ services:
     ports: ["127.0.0.1:5433:5432"] # 5432 is often taken by a local PostgreSQL
     networks: [back]
     restart: unless-stopped
+    logging: *logs
     depends_on:
       secrets: { condition: service_completed_successfully }
     healthcheck:
@@ -61,6 +71,7 @@ services:
     command: redis-server --save "" --appendonly no --maxmemory 128mb --maxmemory-policy volatile-ttl
     networks: [back]
     restart: unless-stopped
+    logging: *logs
     read_only: true
     tmpfs: [/data]
     healthcheck:
@@ -96,16 +107,44 @@ services:
       start_period: 40s
       start_interval: 2s
 
+  # Reads uploaded files. They may be hostile, so this container has no network, no keys and none of our data.
+  reader:
+    <<: *image
+    command: [python, -m, app.documents.apart, /run/reader/socket]
+    network_mode: none
+    volumes: ["reader:/run/reader"]
+    mem_limit: 2g
+    pids_limit: 32
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import socket as s; s.socket(s.AF_UNIX).connect("/run/reader/socket")
+      interval: 15s
+      timeout: 6s
+      retries: 4
+      start_period: 40s
+      start_interval: 2s
+
   worker:
     <<: *backend
     command: [python, -m, app.worker]
     environment:
       <<: *environment
+      QAZLAW_READER_SOCKET: /run/reader/socket
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # nobody else needs it
+    volumes:
+      - secrets:/run/qazlaw:ro
+      - documents:/data/documents
+      - models:/models
+      - reader:/run/reader:ro
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+      reader: { condition: service_healthy }
     healthcheck:
       test: [CMD, python, -m, app.core.heartbeat]
       interval: 15s
@@ -119,6 +158,7 @@ volumes:
   database:
   documents:
   models:
+  reader:
 
 networks:
   back:

@@ -19,7 +19,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 FROM python:3.12-slim
 # New volumes take over the owner of these folders, so the unprivileged user can write to them.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app \
-    && install -d -o app -g app /run/qazlaw /data/documents /models
+    && install -d -o app -g app /run/qazlaw /run/reader /data/documents /models
 WORKDIR /srv
 COPY --from=build /srv/.venv .venv
 COPY --from=page /web/out ./web

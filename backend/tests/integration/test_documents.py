@@ -3,10 +3,12 @@
 The question behind most of these tests: where could the name of a person or the text of a contract come out?
 """
 
+import asyncio
 import json
 import os
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,8 +18,9 @@ from sqlalchemy import text
 from app.core.container import Container
 from app.database.documents import PostgresDocuments, StoredDocument
 from app.database.models import Base
-from app.documents import parser
+from app.documents.apart import read_apart
 from app.documents.parser import DocumentParser
+from app.documents.process import ReadText
 from app.harness.model import ModelCallFailed
 from app.orchestration.markdown import as_markdown
 from app.orchestration.workflow import LegalWorkflow
@@ -26,7 +29,7 @@ from app.schemas.base import Language
 from app.schemas.contract import Rejection
 from app.schemas.run import Failure
 from app.schemas.state import TaskRequest, TaskStatus
-from app.services.assistant import specialists
+from app.services.assistant import open_workflow, specialists
 from app.services.documents import accept
 from app.services.reports import Reports
 from app.services.stores import open_documents
@@ -138,17 +141,14 @@ async def test_documents_disappear_on_their_last_day_and_forgotten_files_too(
     assert [item.document_id for item in await documents.owned_by(owner)] == [young.document_id]
 
 
-async def test_a_contract_is_read_only_once(
-    office: Office, documents: PostgresDocuments, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_contract_is_read_only_once(office: Office, documents: PostgresDocuments) -> None:
     document = await upload(office, await office.platform.user())
     first = await DocumentParser(documents).parse(document.document_id)
 
-    def never(*_: object) -> None:
+    def never(*_: object) -> ReadText:
         raise AssertionError("the file was read again")
 
-    monkeypatch.setattr(parser, "read_file", never)
-    assert await DocumentParser(documents).parse(document.document_id) == first
+    assert await DocumentParser(documents, never).parse(document.document_id) == first
     assert first.masked
     assert NAME not in first.model_dump_json()
 
@@ -174,6 +174,46 @@ async def review(office: Office, document: StoredDocument, owner: str) -> str:
         document_ids=(document.document_id,),
     )
     return await office.platform.service.create(owner, request)
+
+
+async def test_a_contract_waits_for_a_reader_that_is_away(
+    office: Office, documents: PostgresDocuments, all_logs: Callable[[], str], tmp_path: Path
+) -> None:
+    """The file is not called broken only because the container that reads it is just starting."""
+    owner = await office.platform.user()
+    document = await upload(office, owner)
+    law, journal = office.library.index, office.platform.journal
+    away = DocumentParser(documents, partial(read_apart, tmp_path / "nobody"))
+    async with office.worker(LegalWorkflow(law, journal, away, None)), asyncio.timeout(20):
+        task_id = await review(office, document, owner)
+        while "task_interrupted" not in all_logs():
+            await asyncio.sleep(0.05)
+    assert await office.platform.status(task_id) is TaskStatus.RUNNING
+    async with office.container.sessions.begin() as session:
+        await session.execute(text("UPDATE tasks SET lease_until = now()"))
+    async with office.worker(LegalWorkflow(law, journal, DocumentParser(documents), None)):
+        assert await office.ends(task_id) is TaskStatus.PARTIAL
+
+
+@pytest.mark.parametrize("apart", [True, False])
+async def test_the_settings_decide_where_a_contract_is_read(
+    office: Office, documents: PostgresDocuments, all_logs: Callable[[], str], tmp_path: Path, apart: bool
+) -> None:
+    """If the reader has a container of its own, a dangerous file must never be read in this one."""
+    here = office.container
+    changes = {"embedding_dir": tmp_path, "reader_socket": tmp_path / "nobody" if apart else None}
+    chosen = Container(here.settings.model_copy(update=changes), here.engine, here.sessions, here.redis)
+
+    async def is_read() -> bool:
+        return await documents.parsed(document.document_id) is not None
+
+    owner = await office.platform.user()
+    document = await upload(office, owner)
+    async with open_workflow(chosen) as workflow, office.worker(workflow), asyncio.timeout(20):
+        await review(office, document, owner)
+        while not await is_read() and "task_interrupted" not in all_logs():
+            await asyncio.sleep(0.05)
+    assert await is_read() is not apart
 
 
 async def test_the_owner_sees_names_in_the_report_until_the_document_is_deleted(

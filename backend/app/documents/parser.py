@@ -7,11 +7,12 @@ values. Only the masked part ever leaves this module towards the agents.
 import asyncio
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 
 from app.database.documents import PostgresDocuments
 from app.documents.clauses import split
+from app.documents.files import FileKind
 from app.documents.masking import Masked, mask
 from app.documents.process import ReadText, read_file
 from app.ports import ContractRejected
@@ -28,9 +29,13 @@ class StoredContract(Schema):
     values: Mapping[str, str]  # placeholder -> what it stands for
 
 
+type ReadFile = Callable[[FileKind, bytes], ReadText]
+
+
 class DocumentParser:
-    def __init__(self, documents: PostgresDocuments) -> None:
+    def __init__(self, documents: PostgresDocuments, read: ReadFile = read_file) -> None:
         self._documents = documents
+        self._read = read
 
     async def parse(self, document_id: str) -> ParsedContract:
         if (known := await self.stored(document_id)) is not None:
@@ -38,7 +43,7 @@ class DocumentParser:
         file = await self._documents.file(document_id)
         if file is None:
             raise ContractRejected(Rejection.DELETED)
-        contract = await asyncio.to_thread(_work_out, document_id, *file)
+        contract = await asyncio.to_thread(self._work_out, document_id, *file)
         if not await self._documents.keep_parsed(document_id, contract.model_dump_json().encode()):
             raise ContractRejected(Rejection.DELETED)
         return contract.masked
@@ -48,9 +53,8 @@ class DocumentParser:
         found = await self._documents.parsed(document_id)
         return StoredContract.model_validate_json(found) if found else None
 
-
-def _work_out(document_id: str, kind: str, data: bytes) -> StoredContract:
-    return contract_from(document_id, read_file("pdf" if kind == "pdf" else "docx", data))
+    def _work_out(self, document_id: str, kind: FileKind, data: bytes) -> StoredContract:
+        return contract_from(document_id, self._read(kind, data))
 
 
 def contract_from(document_id: str, read: ReadText) -> StoredContract:

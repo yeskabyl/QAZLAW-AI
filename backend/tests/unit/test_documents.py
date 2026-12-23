@@ -18,7 +18,7 @@ from docx.oxml.ns import nsdecls
 from app.documents.clauses import SplitContract, split
 from app.documents.files import kind_of
 from app.documents.parser import MAX_CHARS, contract_from, date_of
-from app.documents.process import ReadLine, ReadText, read_file
+from app.documents.process import ReadLine, ReadText, answer_to, read_file, understood
 from app.documents.reader import Unreadable, read
 from app.evaluation.layouts import LAYOUTS, Layout, Sample, load_samples, pymupdf
 from app.ports import ContractRejected
@@ -244,6 +244,16 @@ def test_a_reader_that_takes_too_long_is_stopped() -> None:
     with pytest.raises(ContractRejected) as caught:
         read_file("docx", word("x"), time_limit_s=0.01)
     assert caught.value.reason is Rejection.TOO_LONG
+
+
+def test_a_reader_that_dies_still_leaves_an_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Silence would mean that the reader is away, and the file would kill it again three times."""
+    monkeypatch.setattr("app.documents.process._CHILD", "import os; os._exit(9)")
+    answer = answer_to("pdf", b"%PDF-")
+    assert answer
+    with pytest.raises(ContractRejected) as caught:
+        understood(answer)
+    assert caught.value.reason is Rejection.BROKEN
 
 
 def test_the_other_process_gets_none_of_our_settings(monkeypatch: pytest.MonkeyPatch) -> None:

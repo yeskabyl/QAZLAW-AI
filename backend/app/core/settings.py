@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     storage_dir: Path = Path("../data/documents")
     web_dir: Path = Path("../web/out")  # the page as Next.js has built it; without it there is only the API
     embedding_dir: Path = Path("../models/bge-m3")
+    reader_socket: Path | None = None  # of the container that reads uploads; without it the worker does
 
     cookie_secure: bool = True
     session_hours: Annotated[int, Field(ge=1, le=168)] = 12

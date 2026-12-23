@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from functools import partial
 from uuid import uuid4
 
 from app.adapters.claude import ClaudeClient
@@ -13,7 +14,9 @@ from app.agents.retrieval import RetrievalAgent
 from app.core.container import Container
 from app.core.signals import WORK, Signals
 from app.database.law_index import PostgresLawIndex
+from app.documents.apart import read_apart
 from app.documents.parser import DocumentParser
+from app.documents.process import read_file
 from app.harness.model import ModelClient
 from app.harness.runtime import AgentRuntime
 from app.harness.supervisor import Supervisor, Workflow
@@ -45,7 +48,8 @@ async def open_workflow(container: Container) -> AsyncIterator[LegalWorkflow]:
     """With an API key all agents work. Without one, only the search does, and every report says so."""
     settings = container.settings
     law, journal = open_law_index(container), open_journal(container)
-    contracts = DocumentParser(open_documents(container))
+    read = partial(read_apart, settings.reader_socket) if settings.reader_socket else read_file
+    contracts = DocumentParser(open_documents(container), read)
     if settings.anthropic_api_key is None:
         log.info("no_model_key")
         yield LegalWorkflow(law, journal, contracts, None)

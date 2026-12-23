@@ -207,3 +207,7 @@ class ConcurrentWrite(Exception):
 
 class StoreUnavailable(Exception):
     """The database does not answer. The work can be repeated later; nothing is wrong with the task."""
+
+
+class ReaderUnavailable(StoreUnavailable):
+    """The container that reads uploaded files does not answer. Everything else is as with the database."""
