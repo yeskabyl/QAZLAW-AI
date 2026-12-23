@@ -15,6 +15,7 @@ from app.core.signals import WORK, Signals
 from app.database.journal import PostgresJournal
 from app.database.law_index import PostgresLawIndex
 from app.database.tasks import PostgresTasks
+from app.documents.parser import DocumentParser
 from app.harness.model import ModelClient
 from app.harness.runtime import AgentRuntime
 from app.harness.supervisor import Supervisor, Workflow
@@ -22,6 +23,7 @@ from app.harness.tools import ToolEngine
 from app.orchestration.workflow import LegalWorkflow, Specialists
 from app.ports import LawIndex, StoreUnavailable
 from app.security.crypto import Cipher
+from app.services.documents import open_documents
 from app.tools.law import law_tools
 
 log = logging.getLogger(__name__)
@@ -50,13 +52,14 @@ async def open_workflow(container: Container) -> AsyncIterator[LegalWorkflow]:
     """With an API key all agents work. Without one, only the search does, and every report says so."""
     settings = container.settings
     law, journal = open_law_index(container), open_journal(container)
+    contracts = DocumentParser(open_documents(container))
     if settings.anthropic_api_key is None:
         log.info("no_model_key")
-        yield LegalWorkflow(law, journal, None)
+        yield LegalWorkflow(law, journal, contracts, None)
         return
     model = ClaudeClient(settings.anthropic_api_key)
     try:
-        yield LegalWorkflow(law, journal, specialists(law, model, settings.model_name))
+        yield LegalWorkflow(law, journal, contracts, specialists(law, model, settings.model_name))
     finally:
         await model.close()
 

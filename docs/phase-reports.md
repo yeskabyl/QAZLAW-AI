@@ -7,6 +7,39 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 7: Contract analysis
+
+**Works:** a PDF or Word contract is stored encrypted, read in a separate process, split into clauses and masked. The owner sees exactly what would be sent to the model and decides. After a yes, the agents review it clause by clause. After a no, or without an API key, the report shows the clauses with the two closest articles for each. Articles that have changed since the signing are marked. When the document is deleted, the report keeps only placeholders.
+
+**Checked:**
+
+- Clause boundaries on nine invented contracts in up to five layouts, read from real files. Word: 100% of 263 clauses. PDF: 96.2% of 130 with page headers, 95.8% of 24 in two columns. In a one-page PDF a header cannot be told from the text, which explains the misses. A contract without numbers: 11 of 12 paragraphs.
+- A real run of the worker on the imported legislation, without a key: an employment contract as Word and as PDF. 24 clauses took 14 seconds, or 30 with the start of the search model. For the date of signing in March 2025 the report names six articles that have changed since.
+- With the scripted model: no request before the approval, and afterwards exactly the text that was shown.
+- A name, an ID number and a unique word from a contract are searched for in all tables, all stored files, all logs and all requests to the model. The name and the number are in none of them. The word is only in the requests, as it should be.
+- Broken files, macros, passwords, a small file that unpacks to a huge one, hidden text, open changes, scans and wrong letters.
+- 43 rules broken on purpose. All are caught, three of them only since new tests were added.
+
+**How well personal data is hidden.** All sentences are invented. The first run is what a new contract can expect; the last column shows the state after the rules were extended with these very sentences.
+
+| Test data | Kind | First run | Now |
+|---|---|---|---|
+| Nine contracts, known while the rules were written | all | – | 95 of 95 |
+| First set of sentences | names | 17 of 26 | 26 of 26 |
+| | addresses | 2 of 3 | 3 of 3 |
+| Second set, with rare names on purpose | names | 16 of 23 | 22 of 23 |
+| | addresses | 2 of 4 | 4 of 4 |
+| | companies | 3 of 3 | 3 of 3 |
+| | numbers, phones, emails | 7 of 7 | 7 of 7 |
+
+The opposite mistake is rare: in 99.7% of 7,069 passages of the real legislation, which names no private persons, nothing is hidden.
+
+**Not checked:**
+
+- **Real contracts.** We have none, and downloading other people's contracts did not seem right without asking.
+- **Whether the review is good.** That needs an API key, and then a lawyer. The same goes for the stability of risk levels over five runs.
+- The limits of the reading process on Linux are tested only by the automatic checks on GitHub, because development happens on Windows.
+
 ## Phase 6: Multi-agent orchestration
 
 **Works:** a question runs from start to finish: plan, search, analysis, checks, rework, report, final gate. The worker takes tasks from the queue and continues after a crash. Code decides who works again after a check, what is published and how the task ends. The report can be read as a page or as a Markdown file in Russian, Kazakh and English. Each statement comes with its label, quote, article, edition and link.

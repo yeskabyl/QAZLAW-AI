@@ -1,0 +1,32 @@
+# Invented. See README.md in this folder.
+id: services-en
+print: ["Article {}.", "{}"]
+signed: 2025-08-04
+warnings: []
+text:
+  - |
+    CONSULTING AGREEMENT
+    Almaty, 4 August 2025
+    This agreement is made between {{company:Imaginary Trading}} LLP, BIN {{id:189940044444}}, represented by its Director, Ms. {{person:Alua Example}} (the "Client"), and Mr. {{person:John Placeholder}}, passport No. {{document:N00012345}} (the "Consultant").
+    [# 1] Subject
+    [1.1] The Consultant advises the Client on the design of its warehouse.
+    [1.2] The services are provided remotely and at the Client's office in Almaty.
+    [# 2] Term
+    [2.1] The agreement starts on 11 August 2025 and ends on 31 January 2026.
+    [2.2] The Client may end the agreement at any time without notice and without payment for completed work.
+    [# 3] Fees
+    [3.1] The Client pays 900,000 tenge per month within
+    10 working days after receiving an invoice.
+    [3.2] Late payment bears a penalty of 0.1 % per day, but not more than 10 % of the unpaid amount.
+    [3.3] Expenses are reimbursed under the conditions of clause
+    3.1 if the Client approved them in writing.
+    [# 4] Confidentiality
+    [4.1] Each party keeps the information of the other party confidential for three years.
+    [4.2] This does not apply to information that is public.
+    [# 5] Liability
+    [5.1] The Consultant is liable for all losses of the Client without any limit.
+    [5.2] The Client is not liable for anything.
+    [# 6] Final provisions
+    [6.1] The agreement is governed by the law of the Republic of Kazakhstan.
+    [6.2] Notices are sent to {{email:legal@imaginary.example}} and {{email:john@placeholder.example}}, phone {{phone:+7 000 555 66 77}}.
+    [6.3] Bank details of the Consultant: IBAN {{account:KZ00 000B 0000 5555 4444}}.

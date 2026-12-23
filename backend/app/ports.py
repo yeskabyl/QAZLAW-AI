@@ -17,7 +17,7 @@ from app.knowledge.act import ParsedArticle
 from app.knowledge.library import ImportResult, NewEdition, Passage, StoredEdition
 from app.knowledge.source import SourceDocument, SourceEdition
 from app.schemas.base import ActId, Language, NonEmpty, Schema
-from app.schemas.contract import ParsedContract
+from app.schemas.contract import ParsedContract, Rejection
 from app.schemas.legal import ActStatus, Evidence, Notice, SearchHit
 from app.schemas.state import RecordedEvent, TaskRequest, TaskState
 
@@ -173,7 +173,20 @@ class Journal(Protocol):
 class ContractParser(Protocol):
     """Turns an uploaded file into clauses. Runs in a separate, limited process: the file is untrusted."""
 
-    async def parse(self, document_id: str) -> ParsedContract: ...
+    async def parse(self, document_id: str) -> ParsedContract:
+        """With personal data already hidden. Repeating it is cheap, because the result is stored.
+
+        Raises ``ContractRejected``.
+        """
+        ...
+
+
+class ContractRejected(Exception):
+    """This file cannot be reviewed. Trying again does not help."""
+
+    def __init__(self, reason: Rejection) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
 
 
 class SourceUnavailable(Exception):

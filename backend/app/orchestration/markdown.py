@@ -7,8 +7,9 @@ in Markdown is escaped: a report must not be able to load a picture or show a li
 import re
 
 from app.orchestration.labels import HEADINGS, Heading
-from app.orchestration.view import FindingView, ReportView, SourceView, StatementView
+from app.orchestration.view import ClauseView, FindingView, ReportView, SourceView, StatementView
 from app.schemas.base import KAZAKHSTAN
+from app.schemas.contract import Obligation
 
 _SPECIAL = re.compile(r"([\\`*_{}\[\]<>#|!~])")
 _LIST_OR_RULE = re.compile(r"^(\s*)([-+=]|\d+[.)])(?=\s|[-=]|$)", re.MULTILINE)
@@ -50,12 +51,17 @@ def as_markdown(view: ReportView) -> str:
         parts.append(f"## {head(Heading.FINDINGS)}")
         clauses, for_a_lawyer = head(Heading.CLAUSES), head(Heading.FOR_A_LAWYER)
         parts += [_finding(item, clauses, for_a_lawyer) for item in view.findings]
+    if view.clauses:
+        parts.append(f"## {head(Heading.CONTRACT)}")
+        not_reviewed, close = head(Heading.NOT_REVIEWED), head(Heading.CLOSE)
+        parts += [_clause(item, not_reviewed, close) for item in view.clauses]
     if view.statements:
         parts.append(f"## {head(Heading.STATEMENTS)}")
         parts += [_statement(item) for item in view.statements]
     if view.sources:
         parts.append(f"## {head(Heading.SOURCES)}")
-        parts += [_source(item, head(Heading.ARTICLE), head(Heading.EDITION)) for item in view.sources]
+        words = (head(Heading.ARTICLE), head(Heading.EDITION), head(Heading.CHANGED))
+        parts += [_source(item, *words) for item in view.sources]
     parts.append(f"## {head(Heading.LIMITS)}")
     parts.append("\n".join(f"- {escaped(item)}" for item in view.limitations))
     return "\n\n".join(parts) + "\n"
@@ -74,6 +80,23 @@ def _finding(item: FindingView, clauses: str, for_a_lawyer: str) -> str:
     return "\n\n".join(lines)
 
 
+def _clause(item: ClauseView, not_reviewed: str, close: str) -> str:
+    heading = f". {escaped(item.heading)}" if item.heading else ""
+    lines = [f"### {escaped(item.name)}{heading}"]
+    lines.append("\n".join(f"> {escaped(line)}  " for line in item.text.splitlines()))
+    lines.append(_lines(item.summary) if item.summary else f"*{not_reviewed}*")
+    if item.sources:
+        lines.append(f"{close}:{''.join(f' \\[{number}\\]' for number in item.sources)}")
+    if item.obligations:
+        lines.append("\n".join(f"- {_duty(duty)}" for duty in item.obligations))
+    return "\n\n".join(lines)
+
+
+def _duty(item: Obligation) -> str:
+    deadline = f" ({escaped(item.deadline)})" if item.deadline else ""
+    return f"{escaped(item.party)}: {escaped(item.duty)}{deadline}"
+
+
 def _statement(item: StatementView) -> str:
     doubts = f": {escaped('; '.join(item.doubts))}" if item.doubts else ""
     lines = [f"- {_lines(item.text)}  \n  *{item.label}{doubts}*"]
@@ -83,10 +106,10 @@ def _statement(item: StatementView) -> str:
     return "\n\n".join(lines)
 
 
-def _source(item: SourceView, article: str, edition: str) -> str:
+def _source(item: SourceView, article: str, edition: str, changed: str) -> str:
     title = f" {escaped(item.title)}." if item.title else ""
     return (
         f"\\[{item.number}\\] «{escaped(item.act)}», {article.format(number=item.article)}.{title} "
         f"{edition.format(day=f'{item.edition_date:%d.%m.%Y}')}  \n"
-        f"{escaped(item.currency_note)}  \n<{item.url}>"
+        f"{escaped(item.currency_note)}{f' {changed}' if item.changed else ''}  \n<{item.url}>"
     )

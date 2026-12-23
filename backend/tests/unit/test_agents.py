@@ -80,7 +80,7 @@ class Office:
         office = cls(Desk(session, runtime, law, document), model, journal, law)
         if document:
             clause_ids = tuple(clause.clause_id for clause in document.clauses)
-            parsed = ContractParsed(document_id="d1", clause_ids=clause_ids)
+            parsed = ContractParsed(document_id="d1", contract_ref="r1", clause_ids=clause_ids)
             await session.record((AgentId.CONTRACT_REVIEWER, parsed))
         if plan:
             accepted = PlanAccepted(plan=orchestrator.standard_plan(document is not None))

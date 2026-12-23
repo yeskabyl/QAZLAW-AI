@@ -11,13 +11,29 @@ from app.orchestration.markdown import as_markdown, escaped
 from app.orchestration.view import ReportView, view_of
 from app.schemas.base import AgentId, Language
 from app.schemas.claims import Claim, ClaimKind, ClaimVerification, StatementStatus, Support
-from app.schemas.contract import Clause, Confidence, Finding, FindingKind, RiskAssessment, RiskLevel
+from app.schemas.contract import (
+    Clause,
+    ClauseReview,
+    Confidence,
+    Finding,
+    FindingKind,
+    Obligation,
+    RiskAssessment,
+    RiskLevel,
+)
 from app.schemas.legal import CitationProblem, CurrencyReason, Notice, check_currency
-from app.schemas.report import Report, ReportBlock, ReportSection, SectionKind
+from app.schemas.report import ChangedArticle, Report, ReportBlock, ReportSection, SectionKind
 from app.schemas.state import TaskRequest, TaskState
 from tests.unit.builders import NOW, QUOTE, TEXT, TODAY, evidence, reading, rule, verdict
 
 RU = Language.RU
+
+
+CLAUSES = (
+    Clause(clause_id="k1", number=None, text="Invented beginning", start=0, end=9),
+    Clause(clause_id="k2", number="4.2", heading="Проверка", text="Invented clause\n- one", start=9, end=20),
+    Clause(clause_id="k3", number="1", part="Приложение 1", text="Invented annex", start=20, end=30),
+)
 
 
 def section(kind: SectionKind, *blocks: ReportBlock) -> ReportSection:
@@ -32,6 +48,8 @@ def view(
     risks: tuple[RiskAssessment, ...] = (),
     language: Language = RU,
     source: Mapping[str, object] | None = None,
+    reviews: Mapping[str, ClauseReview] | None = None,
+    changed: tuple[ChangedArticle, ...] = (),
 ) -> ReportView:
     state = TaskState(
         task_id="t1",
@@ -41,6 +59,7 @@ def view(
         verifications=verdicts or {claim.claim_id: verdict(claim) for claim in claims if claim.citations},
         findings={item.finding_id: item for item in findings},
         risks={item.finding_id: item for item in risks},
+        clause_reviews=reviews or {},
     )
     report = Report(
         task_id="t1",
@@ -50,9 +69,9 @@ def view(
         author="writer",
         sections=sections,
         limitations=("Это не консультация.",),
+        changed=changed,
     )
-    clause = Clause(clause_id="k2", number="4.2", text="Invented clause", start=0, end=9)
-    return view_of("r1", report, state, (clause,))
+    return view_of("r1", report, state, CLAUSES)
 
 
 def answer(text: str = "Не дольше трёх месяцев.", *claim_ids: str) -> ReportSection:
@@ -162,6 +181,37 @@ def test_a_finding_names_the_printed_number_of_its_clause_and_keeps_risk_and_con
     text = as_markdown(shown)
     for part in ("Высокий риск", "4.2", "Действителен ли пункт 4.2?", "Условие могут признать"):
         assert part in text
+
+
+def test_the_contract_is_shown_clause_by_clause_with_what_was_found() -> None:
+    duty = Obligation(party="Работник", duty="предупредить", deadline="за месяц")
+    review = ClauseReview(clause_id="k2", summary="Проверка длится полгода.", obligations=(duty,))
+    risks = section(SectionKind.RISKS, ReportBlock(text="Пункт 4.2 опасен.", finding_ids=("f1",)))
+    shown = view(answer(), risks, claims=(rule(),), findings=(FINDING,), reviews={"k2": review})
+    first, second, third = shown.clauses
+    assert (first.name, second.name, third.name) == ("фрагмент 1", "4.2", "Приложение 1, 1")
+    assert (first.reviewed, first.summary, first.finding_ids) == (False, None, ())
+    assert (second.reviewed, second.summary, second.finding_ids) == (True, review.summary, ("f1",))
+    text = as_markdown(shown)
+    assert "### 4.2. Проверка\n\n> Invented clause  \n> \\- one  \n\nПроверка длится полгода." in text
+    assert "- Работник: предупредить (за месяц)" in text
+    assert text.count("*пункт не проверен*") == 2
+
+
+def test_articles_found_for_a_clause_are_named_next_to_it() -> None:
+    found = ReportBlock(text="Пункт 4.2", evidence_ids=("e1",), clause_ids=("k2",))
+    shown = view(section(SectionKind.SOURCES, found))
+    assert [clause.sources for clause in shown.clauses] == [(), (1,), ()]
+    assert shown.sections == ()  # it would say the same again
+    assert "*пункт не проверен*\n\nБлизкие по смыслу статьи: \\[1\\]" in as_markdown(shown)
+
+
+def test_an_article_that_changed_later_is_marked() -> None:
+    later = ChangedArticle(evidence_id="e1", edition_date=date(2026, 12, 1))
+    shown, same = view(answer(), claims=(rule(),), changed=(later,)), view(answer(), claims=(rule(),))
+    assert (shown.sources[0].changed, same.sources[0].changed) == (True, False)
+    assert "С тех пор эта статья изменилась." in as_markdown(shown)
+    assert "С тех пор эта статья изменилась." not in as_markdown(same)
 
 
 def test_the_exported_file_has_the_quote_the_link_and_the_limits() -> None:

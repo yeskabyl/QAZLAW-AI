@@ -4,34 +4,49 @@ The point of these tests is what the code guarantees when the model makes mistak
 what is published, and how the task ends.
 """
 
+import json
 import re
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, timedelta
+from typing import Any
 
 import pytest
 
-from app.agents import legal_writer
+from app.agents import legal_writer, orchestrator
 from app.agents.retrieval import RetrievalAgent
+from app.harness.approvals import ApprovalNeeded
 from app.harness.contracts import ReworkRequest
 from app.harness.model import ModelCallFailed
 from app.harness.runtime import AgentRuntime
 from app.harness.session import TaskSession
 from app.harness.tools import ToolEngine
 from app.knowledge.references import named_provisions
-from app.orchestration.phrases import _TEXTS, _WHY, _WORK, Phrase, say
+from app.orchestration.phrases import _REJECTED, _TEXTS, _WHY, _WORK, Phrase, say, why_rejected
 from app.orchestration.reporting import _beginning, choose_text
-from app.orchestration.workflow import QUESTION, LegalWorkflow, Specialists
+from app.orchestration.workflow import MODEL_PROVIDER, QUESTION, LegalWorkflow, Specialists
 from app.ports import SearchUnavailable
+from app.schemas.approval import ApprovalDecision, ApprovalKind
 from app.schemas.base import AgentId, Language
 from app.schemas.claims import ClaimKind, StatementStatus, classify
+from app.schemas.contract import Clause, ParsedContract, Rejection
 from app.schemas.legal import EditionRef, SearchHit
 from app.schemas.plan import TaskType
 from app.schemas.report import Report, ReportBlock, ReportSection, SectionKind
 from app.schemas.run import Budget, Failure
-from app.schemas.state import RecordedEvent, StepFinished, TaskRequest, TaskStatus
+from app.schemas.state import (
+    RUNTIME,
+    ApprovalDecided,
+    ApprovalRequested,
+    ContractParsed,
+    RecordedEvent,
+    StepFinished,
+    TaskRequest,
+    TaskStatus,
+)
 from app.tools.law import law_tools
 from tests.fakes import (
     AMPLE,
+    FakeContracts,
     FakeLaw,
     MemoryJournal,
     MemoryStore,
@@ -41,7 +56,7 @@ from tests.fakes import (
     says,
     uses,
 )
-from tests.unit.builders import TODAY, edition, evidence
+from tests.unit.builders import NOW, TODAY, edition, evidence
 from tests.unit.test_agents import (
     E1,
     E2,
@@ -66,6 +81,7 @@ class Case:
     def __init__(self, session: TaskSession, store: MemoryStore, journal: MemoryJournal) -> None:
         self.session, self.store, self.journal = session, store, journal
         self.law = FakeLaw(E1, E2)
+        self.contracts = FakeContracts()
         self.model = ScriptedModel()
 
     @classmethod
@@ -80,7 +96,10 @@ class Case:
     def workflow(self, *script: Turn) -> LegalWorkflow:
         self.model = ScriptedModel(*script)
         runtime = AgentRuntime(self.model, ToolEngine(law_tools(RetrievalAgent(self.law))), SKILLS)
-        return LegalWorkflow(self.law, self.journal, Specialists(runtime, SPECS))
+        return LegalWorkflow(self.law, self.journal, self.contracts, Specialists(runtime, SPECS))
+
+    def without_model(self) -> LegalWorkflow:
+        return LegalWorkflow(self.law, self.journal, self.contracts, None)
 
     async def run(self, *script: Turn) -> Report:
         await self.workflow(*script).run(self.session)
@@ -275,7 +294,7 @@ async def test_a_request_outside_the_subject_gets_a_fixed_reply() -> None:
 
 async def test_without_a_model_the_user_gets_the_closest_articles_and_no_analysis() -> None:
     case = await Case.open()
-    await LegalWorkflow(case.law, case.journal, None).run(case.session)
+    await LegalWorkflow(case.law, case.journal, case.contracts, None).run(case.session)
     report = case.report
     assert (case.status, report.author, report.ai_generated) == (TaskStatus.PARTIAL, "code", False)
     assert [section.kind for section in report.sections] == [SectionKind.NOTICE, SectionKind.SOURCES]
@@ -292,7 +311,7 @@ async def test_without_a_working_search_the_task_fails_and_says_why(with_model: 
         unknown = draft("c1", quote=None, kind=ClaimKind.MISSING_INFORMATION)
         await case.workflow(routing(*GOOD_PLAN), FOUND, issue(), analysis(unknown)).run(case.session)
     else:
-        await LegalWorkflow(case.law, case.journal, None).run(case.session)
+        await LegalWorkflow(case.law, case.journal, case.contracts, None).run(case.session)
     assert case.status is TaskStatus.FAILED
     assert texts(case.report, SectionKind.NOTICE) == [say(Phrase.NO_SEARCH, Language.RU)]
     assert any("поиск по законодательству" in item for item in case.report.limitations)
@@ -309,10 +328,10 @@ async def test_a_crash_between_the_search_and_the_report_loses_nothing() -> None
     first = await Case.open()
     first.journal.keep = _breaks  # type: ignore[method-assign]
     with pytest.raises(ConnectionError):
-        await LegalWorkflow(first.law, first.journal, None).run(first.session)
+        await LegalWorkflow(first.law, first.journal, first.contracts, None).run(first.session)
 
     second = await Case.open(events=first.store.log)
-    await LegalWorkflow(second.law, second.journal, None).run(second.session)
+    await LegalWorkflow(second.law, second.journal, second.contracts, None).run(second.session)
     assert second.law.asked == []  # the articles come from the state
     assert texts(second.report, SectionKind.SOURCES) == [E1.text, E2.text]
     assert second.status is TaskStatus.PARTIAL
@@ -320,10 +339,10 @@ async def test_a_crash_between_the_search_and_the_report_loses_nothing() -> None
 
 async def test_a_crash_after_the_report_does_not_publish_a_second_one() -> None:
     first = await Case.open()
-    await LegalWorkflow(first.law, first.journal, None).run(first.session)
+    await LegalWorkflow(first.law, first.journal, first.contracts, None).run(first.session)
     assert first.store.log[-1].event.kind == "status_changed"
     second = await Case.open(events=first.store.log[:-1])  # the last event was never stored
-    await LegalWorkflow(second.law, second.journal, None).run(second.session)
+    await LegalWorkflow(second.law, second.journal, second.contracts, None).run(second.session)
     assert [item.event.kind for item in second.store.log].count("report_written") == 1
     assert second.status is TaskStatus.PARTIAL
 
@@ -334,7 +353,7 @@ async def test_an_article_that_the_question_names_comes_first_and_is_looked_up_e
     text = "Что говорит статья 131 Трудового кодекса?"
     case = await Case.open(request=TaskRequest(text=text, reply_language=Language.RU, as_of=TODAY))
     case.law = FakeLaw(E1, named)
-    await LegalWorkflow(case.law, case.journal, None).run(case.session)
+    await LegalWorkflow(case.law, case.journal, case.contracts, None).run(case.session)
     assert case.law.asked[0] == ("K1500000414", "131", Language.RU, TODAY)
     assert texts(case.report, SectionKind.SOURCES)[0] == "Invented text for a test."
 
@@ -351,7 +370,7 @@ async def test_when_the_model_does_not_answer_the_user_still_gets_articles() -> 
     case = await Case.open()
     broken = ScriptedModel(ModelCallFailed(Failure.REFUSED), repeat=True)
     runtime = AgentRuntime(broken, ToolEngine(law_tools(RetrievalAgent(case.law))), SKILLS)
-    await LegalWorkflow(case.law, case.journal, Specialists(runtime, SPECS)).run(case.session)
+    await LegalWorkflow(case.law, case.journal, case.contracts, Specialists(runtime, SPECS)).run(case.session)
     report = case.report
     assert case.status is TaskStatus.PARTIAL
     assert SectionKind.SOURCES in [section.kind for section in report.sections]
@@ -415,7 +434,7 @@ def _script_from(case: Case, stopped_after: int) -> tuple[Turn, ...]:
 
 
 async def test_all_fixed_texts_exist_in_three_languages() -> None:
-    for table in (_TEXTS, _WORK, _WHY):
+    for table in (_TEXTS, _WORK, _WHY, _REJECTED):
         for key, entry in table.items():
             assert entry.keys() == set(Language), key
             assert all(text.strip() for text in entry.values()), key
@@ -424,6 +443,7 @@ async def test_all_fixed_texts_exist_in_three_languages() -> None:
     assert _TEXTS.keys() == set(Phrase)
     assert _WORK.keys() == set(AgentId)
     assert _WHY.keys() == set(Failure)
+    assert _REJECTED.keys() == set(Rejection)
 
 
 @pytest.mark.parametrize(
@@ -442,3 +462,176 @@ async def test_all_fixed_texts_exist_in_three_languages() -> None:
 )
 def test_a_named_provision_is_looked_up_exactly(text: str, expected: list[tuple[str, str]]) -> None:
     assert list(named_provisions(text)) == expected
+
+
+# --- Contracts -----------------------------------------------------------------------------------------
+
+
+def contract(*clauses: str, masked: bool = True, **more: Any) -> ParsedContract:
+    return ParsedContract(
+        document_id="d1",
+        text_sha256="0" * 64,
+        languages=(Language.EN,),
+        clauses=tuple(
+            Clause(clause_id=f"k{number}", number=f"1.{number}", text=text, start=number, end=number + 1)
+            for number, text in enumerate(clauses, start=1)
+        ),
+        masked=masked,
+        **more,
+    )
+
+
+TWO_CLAUSES = contract("[PERSON_1] works without a review period.", "The review period is six months.")
+
+
+async def contract_case(known: ParsedContract | Rejection = TWO_CLAUSES, as_of: date = TODAY) -> Case:
+    request = TaskRequest(
+        text="Is this contract fair?", reply_language=Language.EN, as_of=as_of, document_ids=("d1",)
+    )
+    case = await Case.open(request=request)
+    case.contracts = FakeContracts(d1=known)
+    return case
+
+
+async def decided(case: Case, approved: bool) -> Case:
+    """The task waits until its owner decides. Then another worker takes it."""
+    with pytest.raises(ApprovalNeeded) as caught:
+        await case.workflow().run(case.session)
+    request = caught.value.request
+    decision = ApprovalDecision(
+        approval_id=request.approval_id, approved=approved, decided_by="u1", decided_at=NOW
+    )
+    await case.session.record(
+        (RUNTIME, ApprovalRequested(request=request)), (RUNTIME, ApprovalDecided(decision=decision))
+    )
+    later = await Case.open(events=case.store.log, request=case.session.state.request)
+    later.contracts, later.journal.contents = case.contracts, case.journal.contents
+    return later
+
+
+async def test_without_a_model_a_contract_gets_its_clauses_and_the_closest_articles() -> None:
+    case = await contract_case()
+    await case.without_model().run(case.session)
+    assert case.status is TaskStatus.PARTIAL
+    assert texts(case.report, SectionKind.NOTICE) == [say(Phrase.NO_MODEL_FOR_A_CONTRACT, Language.EN)]
+    (sources,) = [section for section in case.report.sections if section.kind is SectionKind.SOURCES]
+    assert [block.clause_ids for block in sources.blocks] == [("k1",), ("k2",)]
+    assert all(block.evidence_ids for block in sources.blocks)
+    assert "1.2" in sources.blocks[1].text
+    assert not case.session.state.approvals, "nothing leaves the platform, so nobody has to allow it"
+    assert all("PERSON" not in query.text for query in case.law.queries), (
+        "a placeholder says nothing about law"
+    )
+
+
+async def test_a_contract_waits_for_the_owner_before_a_model_sees_it() -> None:
+    case = await contract_case()
+    with pytest.raises(ApprovalNeeded) as caught:
+        await case.workflow().run(case.session)
+    asked = caught.value.request
+    assert case.model.requests == []
+    assert asked.kind is ApprovalKind.SEND_DOCUMENT
+    assert asked.recipient == MODEL_PROVIDER
+    shown = case.journal.contents[asked.payload_sha256]
+    assert shown == "1.1. [PERSON_1] works without a review period.\n\n1.2. The review period is six months."
+    assert "2" in asked.summary
+
+
+async def test_after_the_approval_the_agents_get_the_text_that_was_shown() -> None:
+    case = await decided(await contract_case(), approved=True)
+    plan = says(
+        orchestrator.RoutingOutput(
+            task_type=TaskType.CONTRACT_REVIEW,
+            reason="a contract",
+            steps=tuple(
+                orchestrator.StepDraft.model_validate(step.model_dump())
+                for step in orchestrator.standard_plan(is_contract=True).steps
+            ),
+        )
+    )
+    await case.workflow(plan, *[ModelCallFailed(Failure.REFUSED)] * 20).run(case.session)
+    (request,) = case.session.state.approvals.values()
+    shown = case.journal.contents[request.payload_sha256]
+    inputs = [json.loads(str(asked.messages[0]["content"])) for asked in case.model.requests]
+    given = [clause["text"] for item in inputs for clause in item.get("clauses", ())]
+    assert {item.text for item in TWO_CLAUSES.clauses} <= set(given)
+    assert all(text in shown for text in given)
+
+
+async def test_a_refusal_keeps_the_contract_here() -> None:
+    case = await decided(await contract_case(), approved=False)
+    await case.workflow().run(case.session)
+    assert case.model.requests == []
+    assert case.status is TaskStatus.PARTIAL
+    assert texts(case.report, SectionKind.NOTICE) == [say(Phrase.REFUSED_BY_USER, Language.EN)]
+
+
+async def test_an_unmasked_contract_is_never_offered_for_sending() -> None:
+    case = await contract_case(contract("A clause.", masked=False))
+    with pytest.raises(RuntimeError, match="masked"):
+        await case.workflow().run(case.session)
+    assert case.model.requests == []
+
+
+@pytest.mark.parametrize("rejection", list(Rejection))
+async def test_a_file_that_cannot_be_read_ends_with_the_reason(rejection: Rejection) -> None:
+    case = await contract_case(rejection)
+    await case.workflow().run(case.session)
+    assert case.model.requests == []
+    assert case.status is TaskStatus.FAILED
+    assert texts(case.report, SectionKind.NOTICE) == [why_rejected(rejection, Language.EN)]
+
+
+async def test_a_second_worker_does_not_repeat_the_reading() -> None:
+    first = await contract_case()
+    with pytest.raises(ApprovalNeeded):
+        await first.workflow().run(first.session)
+    second = await Case.open(events=first.store.log, request=first.session.state.request)
+    second.contracts = FakeContracts(d1=TWO_CLAUSES)
+    with pytest.raises(ApprovalNeeded):
+        await second.workflow().run(second.session)
+    parsed = [item for item in second.store.log if isinstance(item.event, ContractParsed)]
+    assert len(parsed) == 1
+
+
+async def test_a_document_deleted_while_waiting_ends_the_task() -> None:
+    first = await contract_case()
+    with pytest.raises(ApprovalNeeded):
+        await first.workflow().run(first.session)
+    second = await Case.open(events=first.store.log, request=first.session.state.request)
+    await second.workflow().run(second.session)
+    assert texts(second.report, SectionKind.NOTICE) == [why_rejected(Rejection.DELETED, Language.EN)]
+
+
+async def test_another_date_in_the_contract_is_pointed_out() -> None:
+    case = await contract_case(contract("A clause.", dated=date(2024, 3, 1)))
+    await case.without_model().run(case.session)
+    assert any("01.03.2024" in text for text in case.report.limitations)
+    same = await contract_case(contract("A clause.", dated=TODAY))
+    await same.without_model().run(same.session)
+    assert not any("01.03.2024" in text or "begins with the date" in text for text in same.report.limitations)
+
+
+async def test_an_article_that_changed_since_the_signing_is_flagged() -> None:
+    signed = TODAY - timedelta(days=400)
+    case = await contract_case(as_of=signed)
+    case.law.today[E1.article] = E1.model_copy(
+        update={"text": "Invented: the period is now two months.", "edition": edition(TODAY)}
+    )
+    await case.without_model().run(case.session)
+    assert [item.evidence_id for item in case.report.changed] == [E1.evidence_id]
+    assert any(E1.article in text and "A lawyer" in text for text in case.report.limitations)
+
+
+async def test_an_article_that_is_gone_is_flagged() -> None:
+    case = await contract_case(as_of=TODAY - timedelta(days=400))
+    case.law.today[E2.article] = None
+    await case.without_model().run(case.session)
+    assert [(item.evidence_id, item.edition_date) for item in case.report.changed] == [(E2.evidence_id, None)]
+
+
+async def test_for_today_nothing_is_compared() -> None:
+    case = await contract_case()
+    case.law.today[E1.article] = None
+    await case.without_model().run(case.session)
+    assert case.report.changed == ()

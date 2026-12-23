@@ -130,6 +130,21 @@ class Content(Base):
     sealed: Mapped[bytes] = mapped_column(LargeBinary)
 
 
+class Document(Base):
+    """An uploaded contract. The file lies encrypted in the storage folder, under this ID."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name_sealed: Mapped[bytes] = mapped_column(LargeBinary)  # a file name often contains a person's name
+    kind: Mapped[str] = mapped_column(String(4))
+    size: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    delete_after: Mapped[datetime] = mapped_column(index=True)
+    parsed_sealed: Mapped[bytes | None] = mapped_column(LargeBinary)  # clauses and hidden personal data
+
+
 class LawEdition(Base):
     """One published text of an act in one language, and what the source says about it.
 

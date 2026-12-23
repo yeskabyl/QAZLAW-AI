@@ -24,7 +24,7 @@ from app.schemas.report import Report, SectionKind
 from app.schemas.state import TaskRequest, TaskStatus
 from app.services import assistant
 from app.services.assistant import specialists, take_tasks
-from tests.fakes import ScriptedModel, says, uses
+from tests.fakes import FakeContracts, ScriptedModel, says, uses
 from tests.integration.test_law_import import ACT, FIRST
 from tests.integration.test_law_index import KAZAKH, RUSSIAN, Library
 from tests.integration.test_supervisor import Platform
@@ -76,7 +76,9 @@ async def office(container: Container) -> Office:
 
 
 async def test_without_a_model_a_question_ends_in_articles_from_the_database(office: Office) -> None:
-    async with office.worker(LegalWorkflow(office.library.index, office.platform.journal, None)):
+    async with office.worker(
+        LegalWorkflow(office.library.index, office.platform.journal, FakeContracts(), None)
+    ):
         task_id = await office.ask("Когда дают отпуск?")
         assert await office.ends(task_id) is TaskStatus.PARTIAL
     shown = await office.report(task_id)
@@ -113,7 +115,7 @@ async def test_with_a_model_a_question_ends_in_a_checked_answer(office: Office) 
         says(legal_writer.WritingOutput(sections=(answer,))),
     )
     team = specialists(law, model, "claude-opus-5-6")
-    async with office.worker(LegalWorkflow(law, office.platform.journal, team)):
+    async with office.worker(LegalWorkflow(law, office.platform.journal, FakeContracts(), team)):
         task_id = await office.ask("Дают ли работнику отпуск?")
         assert await office.ends(task_id) is TaskStatus.COMPLETED
     shown = await office.report(task_id)
@@ -138,6 +140,8 @@ async def test_a_worker_survives_a_database_that_goes_away(
     monkeypatch.setattr(PostgresTasks, "claim", claim)
     monkeypatch.setattr(assistant, "_AFTER_AN_ERROR_S", 0.01)
     with caplog.at_level(logging.WARNING, "app.services.assistant"):
-        async with office.worker(LegalWorkflow(office.library.index, office.platform.journal, None)):
+        async with office.worker(
+            LegalWorkflow(office.library.index, office.platform.journal, FakeContracts(), None)
+        ):
             assert await office.ends(await office.ask("отпуск")) is TaskStatus.PARTIAL
     assert [record.message for record in caplog.records] == ["queue_not_available", "task_not_settled"]

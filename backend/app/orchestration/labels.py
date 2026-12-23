@@ -9,7 +9,7 @@ from enum import StrEnum
 
 from app.schemas.base import Language
 from app.schemas.claims import StatementStatus
-from app.schemas.contract import Confidence, FindingKind, RiskLevel
+from app.schemas.contract import Clause, Confidence, FindingKind, RiskLevel
 from app.schemas.legal import CurrencyCheck, CurrencyReason
 from app.schemas.report import SectionKind
 
@@ -50,6 +50,11 @@ class Heading(StrEnum):
     SOURCES = "sources"
     ARTICLE = "article"
     EDITION = "edition"
+    CONTRACT = "contract"
+    FRAGMENT = "fragment"
+    NOT_REVIEWED = "not_reviewed"
+    CLOSE = "close"
+    CHANGED = "changed"
     LIMITS = "limits"
 
 
@@ -70,6 +75,15 @@ HEADINGS: Mapping[Heading, Names] = {
     Heading.SOURCES: _names("Источники", "Дереккөздер", "Sources"),
     Heading.ARTICLE: _names("статья {number}", "{number}-бап", "article {number}"),
     Heading.EDITION: _names("Редакция от {day}.", "{day} күнгі редакция.", "Edition of {day}."),
+    Heading.CONTRACT: _names("Договор по пунктам", "Шарт тармақтар бойынша", "The contract clause by clause"),
+    Heading.FRAGMENT: _names("фрагмент {number}", "{number}-үзінді", "fragment {number}"),
+    Heading.NOT_REVIEWED: _names("пункт не проверен", "тармақ тексерілмеген", "this clause was not reviewed"),
+    Heading.CLOSE: _names("Близкие по смыслу статьи", "Мағынасы жақын баптар", "Articles close in meaning"),
+    Heading.CHANGED: _names(
+        "С тех пор эта статья изменилась.",
+        "Содан бері бұл бап өзгерді.",
+        "This article has changed since then.",
+    ),
     Heading.LIMITS: _names("Ограничения отчёта", "Есептің шектеулері", "Limits of this report"),
 }
 
@@ -244,3 +258,10 @@ TABLES: tuple[Mapping[StrEnum, Names], ...] = (  # type: ignore[assignment]
     SECTIONS,
     _CURRENCY,
 )
+
+
+def clause_name(clause: Clause, language: Language) -> str:
+    """How a reader finds a clause: by its printed number, or by its place if it has none."""
+    place = clause.clause_id.removeprefix("k")
+    number = clause.number or HEADINGS[Heading.FRAGMENT][language].format(number=place)
+    return f"{clause.part}, {number}" if clause.part else number

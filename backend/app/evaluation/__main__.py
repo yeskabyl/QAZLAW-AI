@@ -18,11 +18,14 @@ from app.core.container import Container, open_container
 from app.core.settings import load_settings
 from app.database.law_index import PostgresLawIndex
 from app.evaluation.citations import measure_citations
+from app.evaluation.contracts import measure_contracts
 from app.evaluation.results import Result, as_table
 from app.evaluation.search import RememberingEmbedder, measure_search
 from app.ports import StoreUnavailable
+from app.schemas.base import Language
 
-DATA = Path(__file__).parents[3] / "datasets" / "evaluation"
+DATASETS = Path(__file__).parents[3] / "datasets"
+DATA = DATASETS / "evaluation"
 _EARLIER = date(2024, 2, 1)  # we have editions of the Civil and Labour Codes for this day
 
 type Measurement = Callable[[Container, date], Awaitable[Sequence[Result]]]
@@ -40,7 +43,20 @@ async def _citations(container: Container, today: date) -> Sequence[Result]:
     return await measure_citations(PostgresLawIndex(container.sessions, lambda: embedder), today, _EARLIER)
 
 
-MEASUREMENTS: Mapping[str, Measurement] = {"search": _search, "citations": _citations}
+async def _contracts(container: Container, today: date) -> Sequence[Result]:
+    embedder = OnnxEmbedder(container.settings.embedding_dir)
+    law = PostgresLawIndex(container.sessions, lambda: embedder)
+    passages = [
+        item.text for language in (Language.RU, Language.KZ) for item in await law.passages(language, today)
+    ]
+    return await asyncio.to_thread(measure_contracts, DATASETS, passages)
+
+
+MEASUREMENTS: Mapping[str, Measurement] = {
+    "search": _search,
+    "citations": _citations,
+    "contracts": _contracts,
+}
 
 
 async def measure(names: Sequence[str], today: date) -> list[Result]:

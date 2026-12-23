@@ -8,6 +8,7 @@ from enum import StrEnum
 from types import MappingProxyType
 
 from app.schemas.base import AgentId, Language
+from app.schemas.contract import Rejection
 from app.schemas.run import Failure
 
 _RU, _KZ, _EN = Language.RU, Language.KZ, Language.EN
@@ -32,6 +33,12 @@ class Phrase(StrEnum):
     NO_MODEL = "no_model"
     NO_MODEL_FOR_A_CONTRACT = "no_model_for_a_contract"
     REFUSED_BY_USER = "refused_by_user"
+    MAY_WE_SEND = "may_we_send"
+    CLAUSE = "clause"
+    OTHER_DATE = "other_date"
+    CHANGED = "changed"
+    CHANGED_ARTICLE = "changed_article"
+    GONE_ARTICLE = "gone_article"
 
 
 _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
@@ -148,11 +155,56 @@ _TEXTS: Mapping[Phrase, Mapping[Language, str]] = MappingProxyType(
             "clauses, with articles that are close in meaning. Risks were not rated.",
         },
         Phrase.REFUSED_BY_USER: {
-            _RU: "Вы не разрешили отправить текст договора поставщику модели, поэтому договор не проверен.",
+            _RU: "Вы не разрешили отправить текст договора поставщику модели, поэтому договор не проверен. "
+            "Он только разделён на пункты, и к ним подобраны статьи, близкие по смыслу.",
             _KZ: "Сіз шарт мәтінін модель жеткізушісіне жіберуге рұқсат бермедіңіз, сондықтан шарт "
-            "тексерілген жоқ.",
+            "тексерілген жоқ. Ол тек тармақтарға бөлінді және оларға мағынасы жақын баптар таңдалды.",
             _EN: "You did not allow the text to be sent to the model provider, so the contract was not "
-            "reviewed.",
+            "reviewed. It was only split into clauses, with articles that are close in meaning.",
+        },
+        Phrase.MAY_WE_SEND: {
+            _RU: "Отправить текст договора поставщику языковой модели для проверки? Пунктов: {clauses}, "
+            "знаков: {size}. Персональные данные заменены условными метками: {hidden}. Сам файл не "
+            "отправляется. Метки расставлены автоматически, поэтому прочитайте текст перед ответом.",
+            _KZ: "Шарт мәтінін тексеру үшін тілдік модель жеткізушісіне жіберу керек пе? Тармақтар: "
+            "{clauses}, таңбалар: {size}. Дербес деректер шартты белгілермен ауыстырылды: {hidden}. Файлдың "
+            "өзі жіберілмейді. Белгілер автоматты түрде қойылған, сондықтан жауап бермес бұрын мәтінді "
+            "оқып шығыңыз.",
+            _EN: "Send the text of the contract to the provider of the language model for the review? "
+            "Clauses: {clauses}, characters: {size}. Personal data was replaced by placeholders: {hidden}. "
+            "The file itself is not sent. The placeholders were set automatically, so read the text before "
+            "you answer.",
+        },
+        Phrase.CLAUSE: {
+            _RU: "Пункт {name}: {text}",
+            _KZ: "{name}-тармақ: {text}",
+            _EN: "Clause {name}: {text}",
+        },
+        Phrase.OTHER_DATE: {
+            _RU: "В начале договора стоит дата {date}, а законодательство показано на {as_of}. Если договор "
+            "подписан {date}, начните проверку с этой датой.",
+            _KZ: "Шарттың басында {date} күні тұр, ал заңнама {as_of} күнгі жағдай бойынша көрсетілген. "
+            "Шартқа {date} күні қол қойылса, тексеруді осы күнмен бастаңыз.",
+            _EN: "The contract begins with the date {date}, but the law is shown as of {as_of}. If the "
+            "contract was signed on {date}, start the review with that date.",
+        },
+        Phrase.CHANGED: {
+            _RU: "С {date} изменились: {items}. В отчёте показан прежний текст. Какая редакция применяется к "
+            "вашему случаю, должен решить юрист.",
+            _KZ: "{date} күнінен бері өзгерді: {items}. Есепте бұрынғы мәтін көрсетілген. Сіздің "
+            "жағдайыңызға қай редакция қолданылатынын заңгер шешуі керек.",
+            _EN: "Changed since {date}: {items}. The report shows the earlier text. A lawyer has to decide "
+            "which edition applies to your case.",
+        },
+        Phrase.CHANGED_ARTICLE: {
+            _RU: "«{act}», статья {article} (редакция от {date})",
+            _KZ: "«{act}», {article}-бап ({date} күнгі редакция)",
+            _EN: "«{act}», article {article} (edition of {date})",
+        },
+        Phrase.GONE_ARTICLE: {
+            _RU: "«{act}», статья {article} (в нынешней редакции её нет)",
+            _KZ: "«{act}», {article}-бап (қазіргі редакцияда жоқ)",
+            _EN: "«{act}», article {article} (not in the current edition)",
         },
     }
 )
@@ -224,6 +276,74 @@ _WHY: Mapping[Failure, Mapping[Language, str]] = MappingProxyType(
         Failure.CANCELLED: {_RU: "отменено", _KZ: "тоқтатылды", _EN: "cancelled"},
     }
 )
+
+
+_REJECTED: Mapping[Rejection, Mapping[Language, str]] = MappingProxyType(
+    {
+        Rejection.WRONG_TYPE: {
+            _RU: "Это не PDF и не документ Word (.docx).",
+            _KZ: "Бұл PDF те, Word (.docx) құжаты да емес.",
+            _EN: "This is neither a PDF nor a Word document (.docx).",
+        },
+        Rejection.OLD_OR_LOCKED_WORD: {
+            _RU: "Это старый формат Word (.doc) или документ с паролем. Сохраните его как .docx без пароля.",
+            _KZ: "Бұл Word-тың ескі пішімі (.doc) немесе құпиясөзі бар құжат. Оны құпиясөзсіз .docx етіп "
+            "сақтаңыз.",
+            _EN: "This is the old Word format (.doc) or a document with a password. Save it as .docx without "
+            "a password.",
+        },
+        Rejection.PASSWORD: {
+            _RU: "Файл защищён паролем. Загрузите копию без пароля.",
+            _KZ: "Файл құпиясөзбен қорғалған. Құпиясөзсіз көшірмесін жүктеңіз.",
+            _EN: "The file is protected by a password. Upload a copy without one.",
+        },
+        Rejection.MACROS: {
+            _RU: "В документе есть макросы. Сохраните его как .docx без макросов.",
+            _KZ: "Құжатта макростар бар. Оны макроссыз .docx етіп сақтаңыз.",
+            _EN: "The document contains macros. Save it as .docx without macros.",
+        },
+        Rejection.TOO_LARGE: {
+            _RU: "Файл слишком большой.",
+            _KZ: "Файл тым үлкен.",
+            _EN: "The file is too large.",
+        },
+        Rejection.TOO_LONG: {
+            _RU: "Договор слишком длинный для одной проверки, или файл читается слишком долго. "
+            "Разделите его.",
+            _KZ: "Шарт бір тексеру үшін тым ұзын немесе файл тым ұзақ оқылады. Оны бөліңіз.",
+            _EN: "The contract is too long for one review, or the file takes too long to read. Split it.",
+        },
+        Rejection.BROKEN: {
+            _RU: "Файл повреждён, прочитать его не удалось.",
+            _KZ: "Файл бүлінген, оны оқу мүмкін болмады.",
+            _EN: "The file is damaged and could not be read.",
+        },
+        Rejection.NO_TEXT: {
+            _RU: "В файле нет текста, вероятно, это скан. Распознавания текста здесь нет: загрузите файл с "
+            "текстом.",
+            _KZ: "Файлда мәтін жоқ, бәлкім, бұл скан. Мұнда мәтінді тану жоқ: мәтіні бар файлды жүктеңіз.",
+            _EN: "The file contains no text, so it is probably a scan. There is no text recognition here: "
+            "upload a file with text.",
+        },
+        Rejection.GARBLED: {
+            _RU: "Буквы в файле закодированы неправильно, и текст не читается. Загрузите документ Word или "
+            "другой PDF.",
+            _KZ: "Файлдағы әріптер дұрыс кодталмаған, мәтін оқылмайды. Word құжатын немесе басқа PDF "
+            "жүктеңіз.",
+            _EN: "The letters in the file are encoded wrongly, so the text cannot be read. Upload a Word "
+            "document or another PDF.",
+        },
+        Rejection.DELETED: {
+            _RU: "Документ удалён, поэтому проверить его нельзя. Загрузите его снова.",
+            _KZ: "Құжат жойылған, сондықтан оны тексеру мүмкін емес. Оны қайта жүктеңіз.",
+            _EN: "The document was deleted, so it cannot be reviewed. Upload it again.",
+        },
+    }
+)
+
+
+def why_rejected(rejection: Rejection, language: Language) -> str:
+    return _REJECTED[rejection][language]
 
 
 def say(phrase: Phrase, language: Language, **values: object) -> str:

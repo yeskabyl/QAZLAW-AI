@@ -9,16 +9,19 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from textwrap import shorten
 from typing import Literal
 
 from app.agents.base import evidence_for
+from app.orchestration.labels import clause_name
 from app.orchestration.phrases import Phrase, name_of_work, reason, say
 from app.ports import CoveredAct
 from app.schemas.base import AgentId, Language
 from app.schemas.claims import StatementStatus
-from app.schemas.contract import Clause, ParseWarning
+from app.schemas.contract import Clause, ParsedContract, ParseWarning
 from app.schemas.legal import Evidence, SearchHit
 from app.schemas.report import (
+    ChangedArticle,
     Report,
     ReportBasis,
     ReportBlock,
@@ -31,6 +34,7 @@ from app.schemas.run import Outcome
 from app.schemas.state import UNPLANNED_STEPS, StepFinished, TaskState
 
 _SHOWN_CHARS = 700  # of an article in the list of sources; the page can open the whole text
+_SHOWN_OF_A_CLAUSE = 200
 _SOURCES_SHOWN = 8
 _NUMBER_WITHOUT_TEXT = re.compile(r"\s*\n\s*\d+(-\d+)?[.)]$")  # of a paragraph that was cut off
 
@@ -84,27 +88,50 @@ def plain_text(state: TaskState, basis: ReportBasis) -> Draft:
     notes = (say(Phrase.BLOCKED, language, count=blocked),) if blocked else ()
     if not sections:
         return sources_text(state, Phrase.NOTHING_CONFIRMED, notes=notes)
-    return Draft("code", (_notice(Phrase.PLAIN, language), *sections), notes)
+    return Draft("code", (_notice(say(Phrase.PLAIN, language)), *sections), notes)
+
+
+@dataclass(frozen=True)
+class Found:
+    """What the search found for one clause of a contract, or for the request itself."""
+
+    clause: Clause | None
+    hits: Sequence[SearchHit]
 
 
 def sources_text(
-    state: TaskState, why: Phrase, hits: Sequence[SearchHit] = (), notes: tuple[str, ...] = ()
+    state: TaskState, why: Phrase, found: Sequence[Found] = (), notes: tuple[str, ...] = ()
 ) -> Draft:
-    """Only the articles that were found: those in ``hits``, or else those the task knows already."""
+    """Only the articles that were found: those in ``found``, or else those the task knows already."""
     language = state.request.reply_language
-    found = list(hits) or [SearchHit(evidence=item) for item in _most_relevant(state)]
-    if not found:
-        return Draft("code", (_notice(why, language), _notice(Phrase.NOTHING_FOUND, language)), notes)
-    blocks = tuple(
-        ReportBlock(text=_beginning(hit), evidence_ids=(hit.evidence.evidence_id,)) for hit in found
-    )
-    return Draft(
-        "code", (_notice(why, language), ReportSection(kind=SectionKind.SOURCES, blocks=blocks)), notes
-    )
+    if not any(item.hits for item in found):
+        found = [Found(None, [SearchHit(evidence=item) for item in _most_relevant(state)])]
+    blocks = tuple(block for item in found for block in _blocks(item, language))
+    if not blocks:
+        notices = (_notice(say(why, language)), _notice(say(Phrase.NOTHING_FOUND, language)))
+        return Draft("code", notices, notes)
+    sources = ReportSection(kind=SectionKind.SOURCES, blocks=blocks)
+    return Draft("code", (_notice(say(why, language)), sources), notes)
 
 
-def notice_text(why: Phrase, language: Language) -> Draft:
-    return Draft("code", (_notice(why, language),))
+def _blocks(found: Found, language: Language) -> list[ReportBlock]:
+    clause = found.clause
+    if clause is None:
+        return [
+            ReportBlock(text=_beginning(hit), evidence_ids=(hit.evidence.evidence_id,)) for hit in found.hits
+        ]
+    begins = shorten(clause.text, _SHOWN_OF_A_CLAUSE, placeholder=" …")
+    return [
+        ReportBlock(
+            text=say(Phrase.CLAUSE, language, name=clause_name(clause, language), text=begins),
+            evidence_ids=tuple(hit.evidence.evidence_id for hit in found.hits),
+            clause_ids=(clause.clause_id,),
+        )
+    ]
+
+
+def notice_text(text: str) -> Draft:
+    return Draft("code", (_notice(text),))
 
 
 def finish(
@@ -112,7 +139,8 @@ def finish(
     draft: Draft,
     acts: Sequence[CoveredAct],
     now: datetime,
-    clauses: Sequence[Clause] = (),
+    contract: ParsedContract | None = None,
+    changed: tuple[ChangedArticle, ...] = (),
     ai_generated: bool = True,
 ) -> Report:
     """Add what the reader has to know about the limits of this report."""
@@ -123,13 +151,20 @@ def finish(
         created_at=now,
         author=draft.author,
         sections=draft.sections,
-        limitations=(*draft.notes, *limitations(state, acts, clauses)),
+        limitations=(*draft.notes, *limitations(state, acts, contract, changed)),
+        changed=changed,
         ai_generated=ai_generated,
     )
 
 
-def limitations(state: TaskState, acts: Sequence[CoveredAct], clauses: Sequence[Clause]) -> tuple[str, ...]:
+def limitations(
+    state: TaskState,
+    acts: Sequence[CoveredAct],
+    contract: ParsedContract | None = None,
+    changed: Iterable[ChangedArticle] = (),
+) -> tuple[str, ...]:
     language = state.request.reply_language
+    clauses = contract.clauses if contract else ()
     found = [
         say(
             Phrase.UNFINISHED,
@@ -139,15 +174,20 @@ def limitations(state: TaskState, acts: Sequence[CoveredAct], clauses: Sequence[
         )
         for agent, step in unfinished_steps(state)
     ]
-    if numbers := _names_of_clauses(state.unreviewed_clauses, clauses):
+    if numbers := _names_of_clauses(state.unreviewed_clauses, clauses, language):
         found.append(say(Phrase.UNREVIEWED, language, items=numbers))
     if state.findings and not state.evidence:
         found.append(say(Phrase.NOTHING_FOUND, language))
     if state.parse_warnings:
         found.append(say(Phrase.PARSING, language, items=_warnings(state.parse_warnings, language)))
+    as_of = f"{state.request.as_of:%d.%m.%Y}"
+    if contract and contract.dated and contract.dated != state.request.as_of:
+        found.append(say(Phrase.OTHER_DATE, language, date=f"{contract.dated:%d.%m.%Y}", as_of=as_of))
+    if items := "; ".join(_changed_article(item, state, language) for item in changed):
+        found.append(say(Phrase.CHANGED, language, date=as_of, items=items))
     if left_out := _left_out(state):
         found.append(say(Phrase.LEFT_OUT, language, items=left_out))
-    found.append(say(Phrase.AS_OF, language, date=f"{state.request.as_of:%d.%m.%Y}"))
+    found.append(say(Phrase.AS_OF, language, date=as_of))
     if acts:
         titles = "; ".join(f"«{act.title}»" for act in acts)
         found.append(say(Phrase.COVERAGE, language, titles=titles))
@@ -177,9 +217,17 @@ def _left_out(state: TaskState) -> str:
     return "; ".join(f"{state.evidence[key].act_title}, {state.evidence[key].article}" for key in missing)
 
 
-def _names_of_clauses(ids: Iterable[str], clauses: Sequence[Clause]) -> str:
-    numbers = {clause.clause_id: clause.number or clause.clause_id for clause in clauses}
-    return ", ".join(numbers.get(clause_id, clause_id) for clause_id in ids)
+def _names_of_clauses(ids: Iterable[str], clauses: Sequence[Clause], language: Language) -> str:
+    names = {clause.clause_id: clause_name(clause, language) for clause in clauses}
+    return ", ".join(names.get(clause_id, clause_id) for clause_id in ids)
+
+
+def _changed_article(item: ChangedArticle, state: TaskState, language: Language) -> str:
+    old = state.evidence[item.evidence_id]
+    if item.edition_date is None:
+        return say(Phrase.GONE_ARTICLE, language, act=old.act_title, article=old.article)
+    day = f"{item.edition_date:%d.%m.%Y}"
+    return say(Phrase.CHANGED_ARTICLE, language, act=old.act_title, article=old.article, date=day)
 
 
 _WARNINGS = {
@@ -193,10 +241,30 @@ _WARNINGS = {
         Language.KZ: "тармақтардың нөмірленуінде үзіліс бар",
         Language.EN: "a number is missing between the clauses",
     },
-    ParseWarning.LANGUAGE_UNCLEAR: {
-        Language.RU: "язык части текста не определён",
-        Language.KZ: "мәтіннің бір бөлігінің тілі анықталмады",
-        Language.EN: "the language of a part of the text is not clear",
+    ParseWarning.NO_NUMBERS: {
+        Language.RU: "пункты не пронумерованы, поэтому текст разделён по абзацам",
+        Language.KZ: "тармақтар нөмірленбеген, сондықтан мәтін абзацтар бойынша бөлінді",
+        Language.EN: "the clauses have no numbers, so the text was split by paragraphs",
+    },
+    ParseWarning.RECOGNISED_TEXT: {
+        Language.RU: "текст распознан по скану до нас и может содержать ошибки, сверьте его с оригиналом",
+        Language.KZ: "мәтін бұған дейін сканнан танылған, онда қате болуы мүмкін, түпнұсқамен салыстырыңыз",
+        Language.EN: "the text comes from a scan and may contain mistakes, compare it with the original",
+    },
+    ParseWarning.HIDDEN_TEXT: {
+        Language.RU: "в файле есть невидимый текст (белый, очень мелкий или скрытый); он тоже прочитан",
+        Language.KZ: "файлда көрінбейтін мәтін бар (ақ, өте ұсақ немесе жасырын); ол да оқылды",
+        Language.EN: "the file has text that nobody sees (white, tiny or hidden); it was read as well",
+    },
+    ParseWarning.TRACKED_CHANGES: {
+        Language.RU: "в файле есть непринятые исправления; текст прочитан так, как будто все они приняты",
+        Language.KZ: "файлда қабылданбаған түзетулер бар; мәтін олардың бәрі қабылданғандай оқылды",
+        Language.EN: "the file has tracked changes; it was read as if all of them were accepted",
+    },
+    ParseWarning.PARTS_NOT_READ: {
+        Language.RU: "в файл вложены части другого формата, они не прочитаны",
+        Language.KZ: "файлға басқа пішімдегі бөліктер салынған, олар оқылмады",
+        Language.EN: "the file contains parts in another format, they were not read",
     },
 }
 
@@ -212,8 +280,8 @@ def _most_relevant(state: TaskState) -> list[Evidence]:
     return [state.evidence[key] for key in ordered][:_SOURCES_SHOWN]
 
 
-def _notice(phrase: Phrase, language: Language) -> ReportSection:
-    return ReportSection(kind=SectionKind.NOTICE, blocks=(ReportBlock(text=say(phrase, language)),))
+def _notice(text: str) -> ReportSection:
+    return ReportSection(kind=SectionKind.NOTICE, blocks=(ReportBlock(text=text),))
 
 
 def _beginning(hit: SearchHit) -> str:

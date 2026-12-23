@@ -66,8 +66,12 @@ class PlanAccepted(Schema):
 
 Cycle = Annotated[int, Field(ge=0, le=MAX_REWORK_CYCLES)]  # 0 is the first run, 1 and 2 are rework
 
-# Work that happens outside the plan: making it, and the plain search that needs no model.
-UNPLANNED_STEPS: Mapping[str, AgentId] = {"plan": AgentId.ORCHESTRATOR, "search": AgentId.RETRIEVAL}
+# Work outside the plan: reading a contract, making the plan, and the plain search that needs no model.
+UNPLANNED_STEPS: Mapping[str, AgentId] = {
+    "parse": AgentId.CONTRACT_REVIEWER,
+    "plan": AgentId.ORCHESTRATOR,
+    "search": AgentId.RETRIEVAL,
+}
 
 
 class StepStarted(Schema):
@@ -110,10 +114,11 @@ class ClaimsProposed(Schema):
 
 
 class ContractParsed(Schema):
-    """Which clauses the parser found. The text stays in the document store and is never copied here."""
+    """Which clauses the parser found. No text: ``contract_ref`` leads to the encrypted, masked contract."""
 
     kind: Literal["contract_parsed"] = "contract_parsed"
     document_id: NonEmpty
+    contract_ref: NonEmpty
     clause_ids: tuple[NonEmpty, ...]
     warnings: tuple[ParseWarning, ...] = ()
 
@@ -244,6 +249,7 @@ class TaskState(Schema):
     evidence: Mapping[str, Evidence] = Field(default_factory=dict)
     issues: Mapping[str, LegalIssue] = Field(default_factory=dict)
     claims: Mapping[str, Claim] = Field(default_factory=dict)
+    contract_ref: str | None = None
     clause_ids: tuple[str, ...] = ()
     parse_warnings: tuple[ParseWarning, ...] = ()
     clause_reviews: Mapping[str, ClauseReview] = Field(default_factory=dict)
@@ -334,10 +340,11 @@ class TaskState(Schema):
                     if current and current.author is not claim.author:
                         raise ValueError(f"claim {claim.claim_id} belongs to {current.author}")
                 change = {"claims": {**self.claims, **_by_id(claims, "claim_id")}}
-            case ContractParsed(clause_ids=clause_ids, warnings=warnings):
+            case ContractParsed(contract_ref=contract_ref, clause_ids=clause_ids, warnings=warnings):
                 if len({*self.clause_ids, *clause_ids}) != len(self.clause_ids) + len(clause_ids):
                     raise ValueError("clause IDs must be unique within a task")
                 change = {
+                    "contract_ref": contract_ref,
                     "clause_ids": self.clause_ids + clause_ids,
                     "parse_warnings": self.parse_warnings + warnings,
                 }

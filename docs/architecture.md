@@ -74,12 +74,15 @@ A task is "complete" only if every step finished, every clause was reviewed, an 
 
 The same path, with these additions:
 
-- The file is checked and split into clauses by code, in a separate limited process.
-- Personal data is masked. The user then approves sending exactly this text to the model provider. The file itself never leaves our storage.
+- At the upload only the type (by content) and the size are checked. The worker reads the file in a separate limited process, see [section 10](#10-security).
+- Code splits the text into clauses. A number starts a clause only if it continues the numbering, so "3 working days" at the beginning of a line does not. Annexes count from one again. A text without numbers is split by paragraphs, and the report says so.
+- Personal data is masked: `[PERSON_1]` stands for the same person everywhere, in every grammatical form. The user then approves sending exactly this text to the model provider. The file itself never leaves our storage.
+- The original text and the list of what each placeholder stands for are stored encrypted with the document. The owner sees real names in the report. When the document is deleted, the report stays, with placeholders only.
 - The Contract Reviewer returns a result **for every clause**. Code compares the list with the parser's list, so a clause cannot be skipped silently, whether by mistake or because of a hidden instruction in the file.
 - The Compliance Agent compares clauses with the law and looks for missing provisions. The Risk Analyst rates only findings that passed the Fact Checker.
-- The law is taken from the **day the contract was signed** (Civil Code art. 383). The report shows this date, and the user can change it. Employment contracts may follow a different rule, which a lawyer should confirm before Phase 7.
+- The law is taken from the **day the contract was signed** (Civil Code art. 383). The user enters this date. If the contract itself begins with another one, the report points it out. Employment contracts may follow a different rule, which a lawyer should confirm before real use.
 - The same article has an exception: a later law can say that it also covers earlier contracts. So code looks up every cited article again for today's date. If the wording has changed, the report says so and asks for a lawyer's check of which version applies.
+- Without an API key, or if the user refuses to send the text, nothing leaves our storage. The report then shows the contract clause by clause with the two closest articles for each, and says that nobody has reviewed it.
 
 ### When conclusions conflict
 
@@ -236,7 +239,9 @@ Quotes are always Kazakh or Russian. For an English report the translation is ou
 | Flooding and cost | Limits per user, per task and per day | Load tests |
 | Unsafe content in a report | Links only from our database, no raw HTML | Report tests |
 
-**Masking is not perfect.** It finds numbers reliably, names less so. The approval screen says this, and Phase 7 measures it.
+**Masking is not perfect.** It finds everything with a fixed form reliably (numbers, accounts, phones, emails), names and addresses less so. On sentences that the rules had never seen it found 16 of 23 names, most of them rare on purpose, and 2 of 4 addresses. The rules were extended after that, so today's higher numbers say less. That is why the user reads the exact text before it is sent.
+
+**The reading process is not a sandbox.** On Linux it has 1.5 GB of memory, one minute, no right to write files or to start other programs, and none of our settings or keys. It can still read what the worker can read, and it can use the network. On Windows, which is meant only for development, just the time is limited. A public installation should run it in a container of its own without a network.
 
 **Before real users,** a lawyer has to look at two points. The Personal Data Law seems to require storage in Kazakhstan (art. 12), so production needs a server there. It also limits sending data abroad (art. 16), and the Claude API is abroad. In addition, Claude Opus 5.6 requires the provider to keep requests for 30 days.
 
@@ -266,7 +271,7 @@ The web interface (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and E
 | 2. Citation correctness | Share of final citations whose quote is in the cited article and edition |
 | 3. Source freshness | Age of the last check; comparison of a sample with the live source |
 | 4. Unsupported claims | How many deliberately altered claims the Fact Checker catches, and how many correct ones it wrongly stops |
-| 5. Clause extraction | Clause boundaries compared with synthetic contracts whose clauses are known |
+| 5. Clause extraction | Number and text of every clause compared with invented contracts, each produced in up to five layouts. The same command counts how much personal data is hidden |
 | 6. Risk consistency | Same contract, five runs: how often the risk level agrees |
 | 7. Routing | Plan contains the expected agents for labelled requests |
 | 8. Tool reliability | Success, retry and timeout rates from traces, plus injected failures |

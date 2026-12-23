@@ -10,6 +10,7 @@ from app.core.heartbeat import beat
 from app.core.logs import configure_logging
 from app.core.settings import load_settings
 from app.services.assistant import open_workflow, take_tasks
+from app.services.documents import tidy_up
 from app.services.laws import keep_fresh
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ async def main() -> None:
         jobs = [
             asyncio.create_task(beat(container.redis)),
             asyncio.create_task(keep_fresh(container)),
+            asyncio.create_task(tidy_up(container)),
             *(asyncio.create_task(take_tasks(container, workflow)) for _ in range(_TASKS_AT_ONCE)),
         ]
         log.info("worker_started")

@@ -123,7 +123,7 @@ def test_the_researcher_can_only_point_to_retrieved_evidence() -> None:
 
 
 def test_a_skipped_clause_stays_visible() -> None:
-    parsed = ContractParsed(document_id="d1", clause_ids=("d1:1", "d1:2"))
+    parsed = ContractParsed(document_id="d1", contract_ref="r1", clause_ids=("d1:1", "d1:2"))
     vague = Finding(
         finding_id="f1",
         author=AgentId.CONTRACT_REVIEWER,

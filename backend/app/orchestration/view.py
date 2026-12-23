@@ -14,9 +14,9 @@ from app.orchestration import labels
 from app.orchestration.labels import Doubt
 from app.schemas.base import ArticleNumber, Language, NonEmpty, Schema
 from app.schemas.claims import Claim, ClaimKind, ClaimVerification, StatementStatus, Support, is_current
-from app.schemas.contract import Clause, Confidence, FindingKind, RiskLevel
+from app.schemas.contract import Clause, Confidence, FindingKind, Obligation, RiskLevel
 from app.schemas.legal import CitationProblem, Currency, Evidence, check_currency
-from app.schemas.report import Report, ReportBasis, ReportBlock, SectionKind
+from app.schemas.report import Report, ReportBasis, ReportBlock, ReportSection, SectionKind
 from app.schemas.state import TaskState
 
 
@@ -35,6 +35,7 @@ class SourceView(Schema):
     edition_date: date
     currency: Currency
     currency_note: NonEmpty  # why, in the language of the report
+    changed: bool  # it reads differently today, or is gone
 
 
 class QuoteView(Schema):
@@ -74,10 +75,25 @@ class FindingView(Schema):
     label: NonEmpty
     title: NonEmpty
     explanation: NonEmpty
-    clauses: tuple[NonEmpty, ...]  # numbers as printed in the contract
+    clauses: tuple[NonEmpty, ...]  # names of the clauses
     clause_ids: tuple[NonEmpty, ...]
     claim_ids: tuple[NonEmpty, ...]
     risk: RiskView | None
+
+
+class ClauseView(Schema):
+    """A clause of the contract with everything that was found out about it."""
+
+    clause_id: NonEmpty
+    name: NonEmpty  # the number as printed in the contract, or the place in it
+    heading: str | None
+    text: NonEmpty
+    page: PositiveInt | None
+    reviewed: bool
+    summary: str | None
+    obligations: tuple[Obligation, ...]
+    finding_ids: tuple[NonEmpty, ...]
+    sources: tuple[PositiveInt, ...]  # articles that the search found for this clause
 
 
 class BlockView(Schema):
@@ -106,6 +122,7 @@ class ReportView(Schema):
     sections: tuple[SectionView, ...]
     statements: tuple[StatementView, ...]
     findings: tuple[FindingView, ...]
+    clauses: tuple[ClauseView, ...]
     sources: tuple[SourceView, ...]
     limitations: tuple[NonEmpty, ...]
     counts: Mapping[StatementStatus, int]  # of all statements of the task, the rejected ones included
@@ -127,7 +144,20 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
     claim_ids = _claims_behind(blocks, state, basis)
     numbers = _numbers_of_sources(blocks, claim_ids, state)
     findings = dict.fromkeys(key for block in blocks for key in block.finding_ids)
-    printed = {clause.clause_id: clause.number or clause.clause_id for clause in clauses}
+    printed = {clause.clause_id: labels.clause_name(clause, language) for clause in clauses}
+    changed = {item.evidence_id for item in report.changed}
+    sections = [
+        SectionView(
+            kind=section.kind,
+            title=labels.SECTIONS[section.kind][language],
+            blocks=tuple(
+                _block(block, state, basis, numbers, language)
+                for block in section.blocks
+                if not block.clause_ids or not clauses  # else the clause itself lists its articles
+            ),
+        )
+        for section in report.sections
+    ]
     return ReportView(
         report_id=report_id,
         task_id=report.task_id,
@@ -136,18 +166,15 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
         as_of=report.as_of,
         created_at=report.created_at,
         ai_generated=report.ai_generated,
-        sections=tuple(
-            SectionView(
-                kind=section.kind,
-                title=labels.SECTIONS[section.kind][language],
-                blocks=tuple(_block(block, state, basis, numbers, language) for block in section.blocks),
-            )
-            for section in report.sections
-        ),
+        sections=tuple(section for section in sections if section.blocks),
         statements=tuple(_statement(key, state, basis, numbers, language) for key in claim_ids),
         findings=tuple(_finding(key, state, basis, printed, language) for key in findings),
+        clauses=tuple(
+            _clause(clause, printed[clause.clause_id], blocks, state, findings, numbers) for clause in clauses
+        ),
         sources=tuple(
-            _source(number, state.evidence[key], report.as_of, language) for key, number in numbers.items()
+            _source(number, state.evidence[key], report.as_of, language, key in changed)
+            for key, number in numbers.items()
         ),
         limitations=report.limitations,
         counts=_counts(basis),
@@ -171,6 +198,36 @@ def _claims_behind(blocks: Iterable[ReportBlock], state: TaskState, basis: Repor
             for claim_id in basis.claims_of[finding_id]:
                 add(claim_id)
     return list(found)
+
+
+def evidence_behind(sections: Iterable[ReportSection], state: TaskState) -> list[str]:
+    """The articles that a report uses, in the order in which it lists them."""
+    blocks = [block for section in sections for block in section.blocks]
+    return list(_numbers_of_sources(blocks, _claims_behind(blocks, state, ReportBasis.of(state)), state))
+
+
+def _clause(
+    clause: Clause,
+    name: str,
+    blocks: Iterable[ReportBlock],
+    state: TaskState,
+    shown: Mapping[str, None],
+    numbers: Mapping[str, int],
+) -> ClauseView:
+    review = state.clause_reviews.get(clause.clause_id)
+    found = [key for block in blocks if clause.clause_id in block.clause_ids for key in block.evidence_ids]
+    return ClauseView(
+        clause_id=clause.clause_id,
+        name=name,
+        heading=clause.heading,
+        text=clause.text,
+        page=clause.page,
+        reviewed=review is not None,
+        summary=review.summary if review else None,
+        obligations=review.obligations if review else (),
+        finding_ids=tuple(key for key in shown if clause.clause_id in state.findings[key].clause_ids),
+        sources=tuple(numbers[key] for key in found if key in numbers),
+    )
 
 
 def _numbers_of_sources(
@@ -203,7 +260,7 @@ def _block(
     )
 
 
-def _source(number: int, evidence: Evidence, as_of: date, language: Language) -> SourceView:
+def _source(number: int, evidence: Evidence, as_of: date, language: Language, changed: bool) -> SourceView:
     check = check_currency(evidence, as_of)
     return SourceView(
         number=number,
@@ -218,6 +275,7 @@ def _source(number: int, evidence: Evidence, as_of: date, language: Language) ->
         edition_date=evidence.edition.edition_date,
         currency=check.currency,
         currency_note=labels.about_currency(check, language),
+        changed=changed,
     )
 
 

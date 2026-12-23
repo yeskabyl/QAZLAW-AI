@@ -39,11 +39,19 @@ class ReportBlock(Schema):
     claim_ids: tuple[NonEmpty, ...] = ()
     finding_ids: tuple[NonEmpty, ...] = ()
     evidence_ids: tuple[NonEmpty, ...] = ()  # only in the list of sources, which code writes
+    clause_ids: tuple[NonEmpty, ...] = ()  # the clause that these articles were found for
 
 
 class ReportSection(Schema):
     kind: SectionKind
     blocks: tuple[ReportBlock, ...]
+
+
+class ChangedArticle(Schema):
+    """An article of the report that reads differently today, or is gone."""
+
+    evidence_id: NonEmpty
+    edition_date: date | None  # of the text that applies today; none if the article is gone
 
 
 class Report(Schema):
@@ -54,6 +62,7 @@ class Report(Schema):
     author: Literal["writer", "code"]  # code: a plain version, used if there is no acceptable text
     sections: tuple[ReportSection, ...]
     limitations: Annotated[tuple[NonEmpty, ...], Field(min_length=1)]  # added by code to every report
+    changed: tuple[ChangedArticle, ...] = ()
     ai_generated: bool = True  # machine-readable mark; the visible notice is added when it is shown
 
 
