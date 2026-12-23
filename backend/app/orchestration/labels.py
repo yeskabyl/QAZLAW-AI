@@ -173,6 +173,9 @@ FINDINGS: Mapping[FindingKind, Names] = {
 SECTIONS: Mapping[SectionKind, Names] = {
     SectionKind.NOTICE: _names("Важно", "Маңызды", "Please note"),
     SectionKind.ANSWER: _names("Краткий ответ", "Қысқаша жауап", "Short answer"),
+    SectionKind.REMARKS: _names(
+        "Что заметила программа", "Бағдарлама нені байқады", "What the program noticed"
+    ),
     SectionKind.APPLICABLE_LAW: _names("Что говорит закон", "Заң не дейді", "What the law says"),
     SectionKind.ANALYSIS: _names("Анализ", "Талдау", "Analysis"),
     SectionKind.RISKS: _names("Риски", "Тәуекелдер", "Risks"),

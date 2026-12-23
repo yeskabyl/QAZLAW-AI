@@ -23,6 +23,7 @@ from app.schemas.state import TaskState
 class SectionKind(StrEnum):
     NOTICE = "notice"  # a fixed text from code, for example why there is no analysis
     ANSWER = "answer"
+    REMARKS = "remarks"  # what code noticed: references that lead nowhere, blanks, commands to a program
     APPLICABLE_LAW = "applicable_law"
     ANALYSIS = "analysis"
     RISKS = "risks"

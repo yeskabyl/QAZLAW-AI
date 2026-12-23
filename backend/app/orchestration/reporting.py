@@ -142,19 +142,31 @@ def finish(
     contract: ParsedContract | None = None,
     changed: tuple[ChangedArticle, ...] = (),
     ai_generated: bool = True,
+    remarks: ReportSection | None = None,
 ) -> Report:
-    """Add what the reader has to know about the limits of this report."""
+    """Add what code noticed, and what the reader has to know about the limits of this report."""
     return Report(
         task_id=state.task_id,
         language=state.request.reply_language,
         as_of=state.request.as_of,
         created_at=now,
         author=draft.author,
-        sections=draft.sections,
+        sections=_with_remarks(draft.sections, remarks),
         limitations=(*draft.notes, *limitations(state, acts, contract, changed)),
         changed=changed,
         ai_generated=ai_generated,
     )
+
+
+def _with_remarks(
+    sections: tuple[ReportSection, ...], remarks: ReportSection | None
+) -> tuple[ReportSection, ...]:
+    """Right after the answer, or after the notice that there is none."""
+    if remarks is None:
+        return sections
+    first = [section.kind in (SectionKind.NOTICE, SectionKind.ANSWER) for section in sections]
+    place = first.index(False) if False in first else len(sections)
+    return (*sections[:place], remarks, *sections[place:])
 
 
 def limitations(

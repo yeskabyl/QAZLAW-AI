@@ -248,7 +248,7 @@ export type RunResult = {
   event_seqs?: number[]
 }
 
-export type SectionKind = "notice" | "answer" | "applicable_law" | "analysis" | "risks" | "sources" | "limitations" | "lawyer_review"
+export type SectionKind = "notice" | "answer" | "remarks" | "applicable_law" | "analysis" | "risks" | "sources" | "limitations" | "lawyer_review"
 
 export type SectionView = {
   kind: SectionKind

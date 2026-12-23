@@ -179,7 +179,8 @@ def view_of(report_id: str, report: Report, state: TaskState, clauses: Sequence[
             blocks=tuple(
                 _block(block, state, basis, numbers, language)
                 for block in section.blocks
-                if not block.clause_ids or not clauses  # else the clause itself lists its articles
+                # Articles that belong to a clause are listed with that clause.
+                if section.kind is not SectionKind.SOURCES or not (block.clause_ids and clauses)
             ),
         )
         for section in report.sections
