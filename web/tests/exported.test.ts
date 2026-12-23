@@ -29,12 +29,14 @@ test('files that Next.js puts into folders on Windows get the names that the bro
     'task/index.html',
     'task/__next._tree.txt',
     'task/__next.task/__PAGE__.txt',
+    'task/__next.task/print/__PAGE__.txt',
   )
   assert.deepEqual(pagesWithoutContent(folder), [join(folder, 'task')])
   giveRightNames(folder)
   assert.deepEqual(readdirSync(join(folder, 'task')).sort(), [
     '__next._tree.txt',
     '__next.task.__PAGE__.txt',
+    '__next.task.print.__PAGE__.txt',
     'index.html',
   ])
   assert.equal(
