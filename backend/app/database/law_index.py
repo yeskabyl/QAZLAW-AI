@@ -268,9 +268,9 @@ def _as_evidence(edition: LawEdition, place: LawEditionArticle, article: LawArti
         content_sha256=edition.content_sha256,
     )
     return Evidence(
+        # The last part comes from the words themselves: another reading of the same page is other evidence.
         evidence_id=(
-            f"{edition.act_id}:{place.number}:{edition.language}:{edition.edition_date}"
-            f":{edition.content_sha256[:8]}"
+            f"{edition.act_id}:{place.number}:{edition.language}:{edition.edition_date}:{article.id[:8]}"
         ),
         edition=reference,
         act_title=edition.title,

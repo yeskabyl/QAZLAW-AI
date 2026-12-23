@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from itertools import batched
 
-from app.knowledge.act import ParsedAct, ParsedArticle, parse_act, sort_key
+from app.knowledge.act import READING, ParsedAct, ParsedArticle, parse_act, sort_key
 from app.knowledge.acts import Act
 from app.knowledge.adilet import records_for
 from app.knowledge.amendments import Amendment, first_day, fixed_start, recent_amendments
@@ -69,7 +69,7 @@ class Importer:
                 continue  # the current edition was refused, so there is nothing to compare with
             start = await self._library.start_of(act.act_id)
             editions = await self._source.editions(stored[-1].document_id)
-            known = {(item.edition_date, item.document_id) for item in stored}
+            known = {(item.edition_date, item.document_id) for item in stored if item.reading == READING}
             for day in _days_with_editions(editions, act.history_since):
                 records = records_for(editions, day)
                 if any((day, record.document_id) in known or record.is_current for record in records):
@@ -131,9 +131,10 @@ class Importer:
                 tuple(problems),
             )
 
-        if newest and (newest.edition_date, newest.content_sha256) == (
+        if newest and (newest.edition_date, newest.content_sha256, newest.reading) == (
             document.edition_date,
             content_hash(document),
+            READING,
         ):
             notices = {article.number: article.notices for article in parsed.articles}
             await self._library.checked(newest.edition_id, document.status, document.retrieved_at, notices)

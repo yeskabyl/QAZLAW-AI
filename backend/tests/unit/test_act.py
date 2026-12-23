@@ -24,7 +24,11 @@ def bap(number: str, text: str = "Бап мәтіні.") -> str:
 
 
 def note(text: str) -> str:
-    return f'<p><span class="note">      Сноска. {text}</span></p>'
+    return grey(f"Сноска. {text}")
+
+
+def grey(text: str) -> str:
+    return f'<p><span class="note">      {text}</span></p>'
 
 
 def by_number(act: ParsedAct) -> dict[str, ParsedArticle]:
@@ -96,6 +100,42 @@ def test_all_forms_of_removal_are_understood(removed: str, following: str) -> No
     assert act.problems == ()
     assert [item.number for item in act.articles] == ["1", following]
     assert "2" in act.explained
+
+
+def test_an_exception_in_the_law_is_not_taken_for_a_removal() -> None:
+    """ "За исключением случаев" begins like "исключена". Eleven paragraphs of real acts got lost this way."""
+    exception = "предусмотренные статьей 5 настоящего Закона, за исключением случаев, названных в статье 6."
+    act = by_number(parse(article("1", text=f"1. Лицо имеет права, {exception}"), article("2")))
+    assert act["1"].text == f"1. Лицо имеет права, {exception}"
+    assert act["1"].footnotes == ()
+
+
+def test_a_gap_in_the_numbers_of_paragraphs_needs_a_note_too() -> None:
+    def act(*paragraphs: str, after: str = "") -> ParsedAct:
+        text = "</p><p>".join(paragraphs)
+        return parse(article("1"), article("2", text=text), after, article("3"))
+
+    assert act("1. Первый.", "3. Третий.").problems == (
+        "paragraph 2 of article 2 is missing and no note explains it",
+    )
+    assert act("2. Второй.").problems == ("paragraph 1 of article 2 is missing and no note explains it",)
+    for explained in (
+        act("1. Первый.", "3. Третий.", after=grey("2. Исключен Законом РК от 01.02.2020 № 1.")),
+        act("1. Первый.", "2. Исключен Законом РК от 01.02.2020 № 1.", "3. Третий."),
+        act("1. Первый.", "2. - 6. Исключены Законом РК от 01.02.2020 № 1.", "7. Седьмой."),
+        act("1. Первый.", "4. Четвертый.", after=grey("2-3. Алынып тасталды - Заңымен.")),
+        act("1. Первый.", "3. Третий.", after=grey("2. 01.01.2025 дейін қолданыста болды.")),
+        act("1. Первый.", "1-1. Вставленный.", "2. Второй."),
+        act("Без номера.", "Тоже без номера."),
+    ):
+        assert explained.problems == ()
+
+
+def test_a_footnote_that_looks_like_the_law_stays_out_of_the_article() -> None:
+    footnote = "<p><i>Сноска. Кодекс дополнен главой 2 Законом РК от 02.04.2019 № 241-VI.</i></p>"
+    act = by_number(parse(article("1", text="Текст."), footnote, article("2")))
+    assert act["1"].text == "Текст."
+    assert "дополнен главой 2" in act["1"].footnotes[0]
 
 
 def test_a_removed_chapter_explains_its_articles() -> None:

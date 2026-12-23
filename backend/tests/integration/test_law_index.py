@@ -171,6 +171,8 @@ async def test_evidence_takes_its_facts_from_the_database(library: Library) -> N
     found = await library.index.article(ACT.act_id, "3", KZ, SECOND)
     assert found is not None
     assert re.fullmatch(r"T0000000001:3:kaz:2026-01-10:[0-9a-f]{8}", found.evidence_id)
+    other = await library.index.article(ACT.act_id, "4", KZ, SECOND)
+    assert other is not None and other.evidence_id[-8:] != found.evidence_id[-8:]  # from the words
     assert (found.act_title, found.article_title) == ("Вымышленный закон", "Тақырып")
     assert (found.effective_date, found.next_edition_date) == (ACT.applies_since, THIRD)
     assert await library.index.article(ACT.act_id, "99", KZ, SECOND) is None

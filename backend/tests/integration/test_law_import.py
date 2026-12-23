@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.core.container import Container
 from app.database.law import PostgresLibrary
 from app.database.models import LawArticle, LawEdition, LawEditionArticle, LawImport, LawPassage
+from app.knowledge.act import READING, ParsedAct, parse_act
 from app.knowledge.acts import Act
 from app.knowledge.importer import Importer
 from app.knowledge.library import ImportResult, Outcome
@@ -217,6 +218,35 @@ async def test_a_text_corrected_without_a_new_date_replaces_the_old_one(world: W
     await world.update()
     assert (await world.texts())["3"] == "Третий текст без опечатки."
     assert await world.count(LawEdition) == 4  # the old rows stay, but are no longer active
+
+
+async def test_after_a_correction_of_our_rules_every_edition_is_read_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise a mistake in the text stays for as long as the page of the source is the same."""
+    world.site.add(FIRST, TEXTS | {"2": "Вторая статья. С ошибкой."})
+    world.site.add(SECOND, TEXTS | {"2": "Второй текст. С ошибкой."})
+    await world.update()
+    await world.importer.import_history(ACT)
+    old = (await world.edition()).id
+
+    def corrected(source: str, language: Language) -> ParsedAct:
+        return parse_act(source.replace(" С ошибкой.", " Без ошибки."), language)
+
+    monkeypatch.setattr("app.knowledge.importer.parse_act", corrected)
+    for module in ("app.knowledge.importer", "app.database.law"):
+        monkeypatch.setattr(f"{module}.READING", READING + 1)
+    world.embedder.read.clear()
+    assert outcomes((await world.update()).values()) == [Outcome.IMPORTED, Outcome.IMPORTED]
+    assert outcomes(await world.importer.import_history(ACT)) == [Outcome.IMPORTED, Outcome.IMPORTED]
+
+    assert (await world.texts())["2"] == "Второй текст. Без ошибки."
+    assert (await world.texts(day=FIRST))["2"] == "Вторая статья. Без ошибки."
+    assert (await world.edition(day=FIRST)).next_edition_date == SECOND
+    assert (await world.edition()).id != old
+    assert len(world.embedder.read) == 4  # one article in two languages and two editions
+    assert outcomes((await world.update()).values()) == [Outcome.UNCHANGED, Outcome.UNCHANGED]
+    assert await world.importer.import_history(ACT) == []
 
 
 async def test_a_page_that_fails_a_check_leaves_the_old_edition_and_marks_it(world: World) -> None:

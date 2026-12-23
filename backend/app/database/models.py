@@ -148,12 +148,20 @@ class Document(Base):
 class LawEdition(Base):
     """One published text of an act in one language, and what the source says about it.
 
-    The source can correct a text without changing its date. Then the old row stays, no longer active.
+    The source can correct a text without changing its date, and we can correct the rules that read it.
+    Then the old row stays, no longer active.
     """
 
     __tablename__ = "law_editions"
     __table_args__ = (
-        UniqueConstraint("act_id", "language", "edition_date", "content_sha256"),
+        UniqueConstraint(
+            "act_id",
+            "language",
+            "edition_date",
+            "content_sha256",
+            "reading",
+            name="uq_law_editions_page_and_reading",  # by the rule it would be too long for PostgreSQL
+        ),
         Index(
             "ix_law_editions_active", "language", "act_id", "edition_date", postgresql_where=text("active")
         ),
@@ -164,6 +172,7 @@ class LawEdition(Base):
     language: Mapped[str] = mapped_column(String(3))
     edition_date: Mapped[date]
     content_sha256: Mapped[str] = mapped_column(String(64))
+    reading: Mapped[int] = mapped_column(server_default=text("1"))  # READING when it was read
     document_id: Mapped[UUID]
     title: Mapped[str] = mapped_column(Text)
     act_type: Mapped[str] = mapped_column(Text)
