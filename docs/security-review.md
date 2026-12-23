@@ -14,7 +14,7 @@ The review was done by the AI assistant that also wrote the code. It read the co
 
 | Severity | Finding | What was changed |
 |---|---|---|
-| High | A contract made for the purpose could keep a worker busy for hours. Almost every search pattern of the masking and of the clause splitter tried the same characters again and again. One text would also have filled the memory | Every rule that reads foreign text now needs time in proportion to its length. 32 hostile texts are part of the tests, and each has to be read within seconds |
+| High | A contract made for the purpose could keep a worker busy for hours. Almost every search pattern of the masking and of the clause splitter tried the same characters again and again. One text would also have filled the memory | Every rule that reads foreign text now needs time in proportion to its length. 34 hostile texts are part of the tests, and each has to be read within seconds |
 | High | A worker that hangs in such a rule kept its tasks, and nothing started it again | A watchdog ends a worker whose event loop stands still for five minutes, and Docker starts a new one. A task that has stopped three workers counts as failed |
 | High | Paragraphs in the free words of the Legal Writer carried the label of a check. A writer that obeyed a contract could have put "safe to sign" beside the words "checked against the law" | These paragraphs now say only what they are based on. The checked statement stands beside them with its own label and quote |
 | Medium | If the name of one company began like the name of another, the rest of the longer name stayed readable in the text for the model | The longest known name is hidden first |

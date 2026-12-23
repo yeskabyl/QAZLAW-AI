@@ -13,7 +13,7 @@ uv run pytest                  # needs PostgreSQL on 55432, see docker-compose.t
 uv run pytest tests/unit       # needs nothing
 uv run python -m app.cli --help  # download the embedding model, import the legislation, manage users
 uv run python -m scripts.api_types  # after a change of the API: write its types for the page
-uv run python -m app.evaluation  # measure search, citation checks, clause extraction and masking
+uv run python -m app.evaluation  # measure everything that needs no model; `model --spend USD` needs a key
 ```
 
 Run these in `web/`:
@@ -41,15 +41,18 @@ The whole platform: `docker compose up -d --build --wait` in the repository root
 |---|---|
 | adilet's dates, `status` codes and `is_actual` flag do not mean what they seem to | Use `knowledge/adilet.py`; the reasons are in [docs/source-audit-adilet.md](docs/source-audit-adilet.md) |
 | The same act, language and date can have two different texts | An edition is identified by its content hash |
-| Some chapter headings are plain paragraphs | The importer accounts for every chapter and article number |
+| Some chapter headings are plain paragraphs, and "за исключением" looks like a note that a paragraph was removed. Eleven paragraphs of the law were missing for this reason | The importer accounts for the number of every chapter, article and paragraph |
+| A corrected parser does not reach the texts that are already stored | Raise `READING` in `knowledge/act.py` with every change of the rules that read the pages of the source |
 | Laws that start ten days after publication are printed at once, in an edition dated with the day of signing | `knowledge/amendments.py` marks such articles until the law applies |
 | PostgreSQL has no Kazakh word forms | Keyword search uses groups of three letters, plus whole words |
 | Fusing keywords and vectors with equal weights made search worse | Change the weight in `law_index.py` only with `python -m app.evaluation search` before and after |
+| A search pattern that tries the same characters again and again kept a worker busy for hours with one contract | Every rule that reads foreign text gets a case in `tests/unit/test_hostile_texts.py` |
 | Every new rule for hiding names also hides words of the law, and the first run on new sentences is the only honest number | Change `documents/masking.py` only with `python -m app.evaluation contracts` before and after |
 | A job queue on Redis could drop a job that was being picked up | The queue is a lease on the task's row in PostgreSQL |
 | On Windows `localhost` costs two seconds per connection, because IPv6 is tried first | Use `127.0.0.1` in settings and tests |
 | A background job that ended with an error went unnoticed, and the worker looked alive | `until_stopped` ends the worker, and Docker starts a new one |
 | An effect in React returned the result of `scrollIntoView`, which newer browsers fill with a promise, and the page crashed | Effects use braces; a test looks for the short form |
+| On Windows Next.js gives some files of the built page other names. A followed link then showed an empty page, and the 404 in the console looked harmless | `web/scripts/exported.ts` repairs the names after the build and stops it if a file is missing |
 | FastAPI calls an empty answer (204) JSON | The page reads the text first and parses only what is there |
 | Claude Opus 5.6 rejects `temperature`, a forced `tool_choice` and switched-off thinking | See `adapters/claude.py`; the history sent back must be append-only |
 

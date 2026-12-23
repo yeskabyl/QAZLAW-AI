@@ -99,12 +99,22 @@ A missed article is a silent error, so every number from 1 to the last one must 
 
 The check cannot see a missing inserted article (such as 146-5) or a missing end of the act. For those, the importer compares the list of articles with the other language and with the previous edition. It refuses an act with an unexplained gap or loss.
 
+**The numbered paragraphs inside an article are counted too.** At first they were not, and that hid a mistake of ours until Phase 9: the parser took the ordinary words "за исключением" ("except") for a note that something had been removed ("исключен"), and dropped the paragraph. Eleven paragraphs of the Russian texts were missing, for example in Civil Code arts. 154, 282 and 1052 and in Housing Law art. 107. They were found by comparing the numbers in the two official texts. Now a gap in the numbers of an article needs a note that explains it, or the edition is refused.
+
 What the parser had to learn, so that nobody removes it by mistake:
 
 - An article can end by itself. The note then says "действовала до …" ("applied until …") and not "исключена" ("removed").
 - The Kazakh Civil Code prints the bare number "810-812." where articles were removed. The Kazakh Civil Procedure Code writes "133-1 бап" without the hyphen.
+- "За исключением" is not a note about a removed paragraph, and "алып тасталды" is one in several spellings, for example "алып тапсталды".
 - The Housing Law prints the heading of chapter 7 twice.
 - Some headings hold two at once: "Глава 13 … Параграф 1 …".
+
+### Mistakes in the source itself
+
+- **Labour Code art. 178** forbids dismissing people because of a strike, with one exception. The Russian text finds the exception in art. 52, the Kazakh text in art. 51, in all 39 editions that we have. Both texts are official, so we cannot decide which one is right.
+- **Housing Law art. 22**, Russian, edition of 14 September 2026: the letters "пользоваться ж" stand in the wrong place, so one sentence says "вправе наравне с ним илищем".
+
+**Rule:** we never correct the source. If the two official texts each name a number that the other one does not, the article is shown as "unconfirmed", and the report says that two texts do not agree. Among 43,040 pairs of texts since 2024 only art. 178 is such a case. A mistake in the words, as in the Housing Law, is not noticed by code.
 
 ## How often the law changes
 
@@ -130,7 +140,7 @@ A contract needs older editions too. Under Civil Code art. 383 it must comply wi
 | Artificial Intelligence | `Z2500000230` | 2026-08-25 | 31 | 29,000 |
 | Legal Acts | `Z1600000480` | 2026-07-14 | 71 | 130,000 |
 
-Together that is 2,749 articles in each language, 3,539 passages in Russian and 3,530 in Kazakh. Removed articles are not counted. The Law "On Legal Acts" was added as the thirteenth act, because it says which act wins when two disagree and when a law starts to apply. The Tax Code (848 articles, 2.45 million characters) is left out at first because it would add about 70% more text.
+Together that is 2,749 articles in each language, 3,541 passages in Russian and 3,530 in Kazakh. Removed articles are not counted. The Law "On Legal Acts" was added as the thirteenth act, because it says which act wins when two disagree and when a law starts to apply. The Tax Code (848 articles, 2.45 million characters) is left out at first because it would add about 70% more text.
 
 ### Since when each act applies
 
@@ -156,4 +166,4 @@ Where the start is not stated, the date is later than the real one. A question a
 
 - What happens to the six September records when a new edition appears.
 - Access to the Reference Control Bank, and gov.kz as a second source.
-- Whether the Kazakh and Russian texts of an article always say the same thing. The law requires both to be authentic (art. 24 of the Law "On Legal Acts"), so if they differ, our code must not choose.
+- Whether the Kazakh and Russian texts of an article always say the same thing. The law requires both to be authentic (art. 24 of the Law "On Legal Acts"), so if they differ, our code must not choose. Only the numbers in them are compared.
