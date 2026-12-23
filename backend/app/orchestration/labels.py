@@ -55,6 +55,7 @@ class Heading(StrEnum):
     NOT_REVIEWED = "not_reviewed"
     CLOSE = "close"
     CHANGED = "changed"
+    BASED_ON = "based_on"
     LIMITS = "limits"
     WITHHELD = "withheld"
 
@@ -84,6 +85,11 @@ HEADINGS: Mapping[Heading, Names] = {
         "С тех пор эта статья изменилась.",
         "Содан бері бұл бап өзгерді.",
         "This article has changed since then.",
+    ),
+    Heading.BASED_ON: _names(
+        "Основано на утверждениях: {numbers}",
+        "Мына тұжырымдарға негізделген: {numbers}",
+        "Based on statements: {numbers}",
     ),
     Heading.LIMITS: _names("Ограничения отчёта", "Есептің шектеулері", "Limits of this report"),
     Heading.WITHHELD: _names(

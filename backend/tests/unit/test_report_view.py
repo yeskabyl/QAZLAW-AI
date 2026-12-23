@@ -217,7 +217,7 @@ def test_the_contract_is_shown_clause_by_clause_with_what_was_found() -> None:
     assert (first.reviewed, first.summary, first.finding_ids) == (False, None, ())
     assert (second.reviewed, second.summary, second.finding_ids) == (True, review.summary, ("f1",))
     text = as_markdown(shown)
-    assert "### 4.2. Проверка\n\n> Invented clause  \n> \\- one  \n\nПроверка длится полгода." in text
+    assert "### 4.2. Проверка\n\n> Invented clause  \n> \\- one\n\nПроверка длится полгода." in text
     assert "- Работник: предупредить (за месяц)" in text
     assert text.count("*пункт не проверен*") == 2
 
@@ -245,6 +245,30 @@ def test_the_exported_file_has_the_quote_the_link_and_the_limits() -> None:
     assert "статья 36" in text
     assert "- Это не консультация." in text
     assert "искусственного интеллекта" in text
+
+
+def test_the_exported_file_says_what_every_conclusion_and_finding_is_based_on() -> None:
+    """The page shows it in the margin. A file has none, and a conclusion does not quote the law itself."""
+    conclusion = reading("c2", "c1")
+    shown = view(
+        answer("Вывод.", "c2"),
+        claims=(rule("c1"), conclusion),
+        verdicts={"c1": verdict(rule("c1")), "c2": verdict(conclusion)},
+        findings=(FINDING.model_copy(update={"claim_ids": ("c1", "c2")}),),
+    )
+    assert shown.sections[0].blocks[0].sources == (1,)
+    text = as_markdown(shown)
+    assert "Вывод. \\[1\\]" in text
+    assert f"{FINDING.explanation}\n\n*Основано на утверждениях: 1, 2*" in text
+    assert f"1. {conclusion.text}  \n   *Толкование*\n\n   *Основано на утверждениях: 2*\n\n2. " in text
+
+
+def test_a_quote_of_several_lines_stays_one_quote() -> None:
+    law = "Проверка не нужна:\n1) при переводе;\n\n2) после обучения."
+    text = as_markdown(view(answer(), claims=(rule(quote=law),), source={"text": law}))
+    assert (
+        "   > Проверка не нужна:  \n   > 1\\) при переводе;  \n   >   \n   > 2\\) после обучения. \\[1\\]\n"
+    ) in text
 
 
 def test_what_the_author_of_the_text_leaves_out_is_still_shown() -> None:

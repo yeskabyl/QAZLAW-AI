@@ -295,10 +295,8 @@ def _block(
     block: ReportBlock, state: TaskState, basis: ReportBasis, numbers: Mapping[str, int], language: Language
 ) -> BlockView:
     behind = [*block.claim_ids, *_claims_of(block.finding_ids, basis)]
-    used = [
-        *block.evidence_ids,
-        *(item.evidence_id for claim_id in behind for item in state.claims[claim_id].citations),
-    ]
+    # A conclusion quotes nothing itself. Its articles are those of the statements that it builds on.
+    used = {*block.evidence_ids, *(item.evidence_id for item in evidence_of(behind, state))}
     statuses = {basis.claims[key] for key in block.claim_ids}
     statuses |= {basis.findings[key] for key in block.finding_ids}
     status = next((item for item in _WEAKEST_FIRST if item in statuses), None)
@@ -309,7 +307,7 @@ def _block(
         retold=retold,
         status=status,
         label=names[status][language] if status else None,
-        sources=tuple(dict.fromkeys(numbers[key] for key in used if key in numbers)),
+        sources=tuple(sorted(numbers[key] for key in used if key in numbers)),
         claim_ids=block.claim_ids,
         finding_ids=block.finding_ids,
     )
