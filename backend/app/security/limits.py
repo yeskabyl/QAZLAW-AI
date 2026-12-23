@@ -32,6 +32,7 @@ SIGN_IN_ALL = Limit("sign-in-all", 120, 60)  # by everybody: checking a password
 REQUESTS = Limit("requests", 600, 60)  # by one user
 TASKS = Limit("tasks", 30, 60 * 60)
 UPLOADS = Limit("uploads", 30, 60 * 60)
+MOST_LIVE = 20  # connections of one user that wait for news of a task; each process counts its own
 
 
 class Limiter:

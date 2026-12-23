@@ -6,8 +6,9 @@ import socket
 import ssl
 import threading
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import AuthorityInformationAccessOID, ExtendedKeyUsageOID, NameOID
 
-from app.adapters.tls import _certificates, context_for
+from app.adapters import tls
+from app.adapters.tls import _certificates, _download, context_for
 
 ISSUER_ADDRESS = "http://issuer.invalid/ca.crt"
 
@@ -186,6 +188,48 @@ def test_a_certificate_for_another_host_is_refused(issuer: Signed, roots: str, t
         pytest.raises(ssl.SSLCertVerificationError),
     ):
         context_for("localhost", port, roots, lambda address: issuer.der)
+
+
+@pytest.fixture
+def neighbour() -> Iterator[tuple[str, list[str]]]:
+    """A service on this computer whose answers never end, and what it was asked for."""
+    asked: list[str] = []
+
+    class Service(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_response(200)
+            self.end_headers()
+            with suppress(OSError):  # until the other side has had enough
+                while True:
+                    self.wfile.write(b"x" * 1000)
+
+        def log_message(self, *_: object) -> None: ...
+
+    with HTTPServer(("127.0.0.1", 0), Service) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_port}/ca.crt", asked
+        server.shutdown()
+
+
+def test_a_certificate_cannot_send_us_to_a_service_in_our_own_network(
+    neighbour: tuple[str, list[str]],
+) -> None:
+    address, asked = neighbour
+    for unusual in (address, address.replace("127.0.0.1", "localhost"), "file:///etc/passwd"):
+        with pytest.raises(ssl.SSLCertVerificationError, match="unusual address"):
+            _download(unusual)
+    assert asked == []
+
+
+def test_an_issuer_that_never_stops_sending_is_cut_off(
+    neighbour: tuple[str, list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    address, asked = neighbour
+    monkeypatch.setattr(tls, "_is_public", lambda host: True)
+    with pytest.raises(ssl.SSLCertVerificationError, match="does not end"):
+        _download(address)
+    assert asked == ["/ca.crt"]
 
 
 def test_the_wrong_file_at_the_named_address_is_refused(issuer: Signed, roots: str, tmp_path: Path) -> None:

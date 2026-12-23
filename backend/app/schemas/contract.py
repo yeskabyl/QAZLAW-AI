@@ -35,6 +35,7 @@ class Rejection(StrEnum):
     BROKEN = "broken"
     NO_TEXT = "no_text"
     GARBLED = "garbled"  # the letters of the file do not say which characters they are
+    TOO_MANY = "too_many"  # the user keeps as many contracts as one may
     DELETED = "deleted"
 
 

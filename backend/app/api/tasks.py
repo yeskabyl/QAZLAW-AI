@@ -5,12 +5,12 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import AfterValidator, AwareDatetime, Field
 
-from app.api.access import AccountDep, ContainerDep, LimiterDep, within
+from app.api.access import AccountDep, ContainerDep, LimiterDep, live_connection, session_of, within
 from app.api.errors import ApiError, not_found
 from app.core.container import Container
 from app.core.signals import Signals
@@ -97,11 +97,15 @@ async def one_task(task: TaskDep, container: ContainerDep) -> TaskView:
     return view_of_task(task, await open_tasks(container).events(task.task_id))
 
 
-@tasks.get("/{task_id}/events", response_class=EventSourceResponse)
-async def live(task: TaskDep, account: AccountDep, container: ContainerDep) -> AsyncIterator[ServerSentEvent]:
+@tasks.get("/{task_id}/events", response_class=EventSourceResponse, dependencies=[Depends(live_connection)])
+async def live(
+    request: Request, task: TaskDep, account: AccountDep, container: ContainerDep
+) -> AsyncIterator[ServerSentEvent]:
     """The whole task whenever it changes, as ``task`` events. ``end`` says that nothing more will come."""
     signals = Signals(container.redis)
     async for view in follow(open_tasks(container), signals, account.user_id, task.task_id):
+        if await session_of(request, container) is None:  # a task can wait for days, a session may end
+            return
         yield ServerSentEvent(data=view, event="task", id=str(view.version))
     yield ServerSentEvent(data={}, event="end")
 

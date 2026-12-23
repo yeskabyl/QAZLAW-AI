@@ -189,7 +189,7 @@ export type Readiness = {
   redis: boolean
 }
 
-export type Rejection = "wrong_type" | "old_or_locked_word" | "password" | "macros" | "too_large" | "too_long" | "broken" | "no_text" | "garbled" | "deleted"
+export type Rejection = "wrong_type" | "old_or_locked_word" | "password" | "macros" | "too_large" | "too_long" | "broken" | "no_text" | "garbled" | "too_many" | "deleted"
 
 export type ReportView = {
   report_id: string

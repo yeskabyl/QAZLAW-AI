@@ -6,6 +6,8 @@ scripts cannot read. Requests that change something also need a token that only 
 
 import asyncio
 import hmac
+from collections import Counter
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -16,7 +18,7 @@ from app.core.container import Container
 from app.core.settings import Settings
 from app.database.accounts import SignedIn, normal
 from app.schemas.base import Schema
-from app.security.limits import REQUESTS, SIGN_IN, SIGN_IN_ALL, Limit, Limiter
+from app.security.limits import MOST_LIVE, REQUESTS, SIGN_IN, SIGN_IN_ALL, Limit, Limiter
 from app.security.passwords import LONGEST, is_correct
 from app.services.stores import open_accounts
 
@@ -55,10 +57,14 @@ def from_our_page(request: Request) -> None:
             raise ApiError(403, "foreign_page", "This request came from another site")
 
 
+async def session_of(request: Request, container: Container) -> SignedIn | None:
+    token = request.cookies.get(cookie_name(container.settings))
+    return await open_accounts(container).signed_in(token) if token else None
+
+
 async def signed_in(request: Request, container: ContainerDep, limiter: LimiterDep) -> SignedIn:
     from_our_page(request)
-    token = request.cookies.get(cookie_name(container.settings))
-    account = await open_accounts(container).signed_in(token) if token else None
+    account = await session_of(request, container)
     if account is None:
         raise ApiError(401, "not_signed_in", "Sign in first")
     if request.method not in _ONLY_READS:
@@ -70,6 +76,19 @@ async def signed_in(request: Request, container: ContainerDep, limiter: LimiterD
 
 
 AccountDep = Annotated[SignedIn, Depends(signed_in)]
+
+
+async def live_connection(request: Request, account: AccountDep) -> AsyncIterator[None]:
+    """One of the few that a user may keep open. Each asks the database every two seconds for as long as it
+    lives, and the limit for requests counts only its beginning."""
+    live: Counter[str] = request.app.state.live
+    if live[account.user_id] >= MOST_LIVE:
+        raise ApiError(429, "too_many_requests", f"At most {MOST_LIVE} live connections at once", 3)
+    live[account.user_id] += 1
+    try:
+        yield
+    finally:
+        live[account.user_id] -= 1
 
 
 class Credentials(Schema):

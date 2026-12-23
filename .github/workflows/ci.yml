@@ -64,6 +64,22 @@ jobs:
         if: failure()
         run: docker compose logs --no-color --tail 100
 
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.24 # the audit is a preview and may change
+      - name: Known weaknesses of the Python packages
+        working-directory: backend
+        run: uv audit --frozen --preview-features audit-command
+      - name: Known weaknesses of the packages of the page
+        if: always()
+        working-directory: web
+        run: npm audit --package-lock-only
+
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5

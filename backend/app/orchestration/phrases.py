@@ -395,6 +395,11 @@ _REJECTED: Mapping[Rejection, Mapping[Language, str]] = MappingProxyType(
             _EN: "The letters in the file are encoded wrongly, so the text cannot be read. Upload a Word "
             "document or another PDF.",
         },
+        Rejection.TOO_MANY: {
+            _RU: "Вы храните здесь слишком много договоров. Удалите те, что больше не нужны.",
+            _KZ: "Мұнда сақтап отырған шарттарыңыз тым көп. Енді қажет еместерін жойыңыз.",
+            _EN: "You keep too many contracts here. Delete those you no longer need.",
+        },
         Rejection.DELETED: {
             _RU: "Документ удалён, поэтому проверить его нельзя. Загрузите его снова.",
             _KZ: "Құжат жойылған, сондықтан оны тексеру мүмкін емес. Оны қайта жүктеңіз.",

@@ -2,7 +2,8 @@
 
 A log line holds a fixed event name and fields from a short list. Message arguments, unknown fields and
 the text of exceptions are dropped, because any of them can carry a piece of a contract: a validation
-error, for example, quotes the value it rejects.
+error, for example, quotes the value it rejects. Of a longer message only the first line is kept: asyncio
+reports a forgotten error with its whole text from the second line on.
 """
 
 import json
@@ -54,7 +55,7 @@ class JsonFormatter(logging.Formatter):
             "at": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname.lower(),
             "logger": record.name,
-            "event": str(record.msg)[:200],  # the template, without its arguments
+            "event": str(record.msg).partition("\n")[0][:200],  # the template, without its arguments
         }
         left_out = 0
         for name, value in record.__dict__.items():
