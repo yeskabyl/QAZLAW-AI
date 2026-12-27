@@ -132,6 +132,21 @@ test('an article that a linked finding rests on opens with the quote of that fin
   )
 })
 
+test('beside a finding with a long risk there is room for more evidence', () => {
+  const law = paragraph('What the law says.', ['c1'])
+  const isFull = (consequence: string) => {
+    const about = { ...risk('f1', 'c1'), risk: { consequence, confidence_reason: '', lawyer_question: null } }
+    const made = report({
+      sections: [section('applicable_law', law), section('risks', paragraph('Risks.', [], ['f1']))],
+      statements: [rule('c1', 1)],
+      findings: [about],
+      sources: articles,
+    })
+    return layoutOf(made).margins.get(about as never)?.full.length === 1
+  }
+  assert.deepEqual([isFull('Short.'), isFull('A long consequence.'.repeat(10))], [false, true])
+})
+
 test('articles that are only named stand in the order of the law', () => {
   const answer = paragraph('In short.', [], [], [1, 2, 3, 4])
   const sources = ['113', '23', '1-1', '23-2'].map((article, at) => ({ number: at + 1, article }))

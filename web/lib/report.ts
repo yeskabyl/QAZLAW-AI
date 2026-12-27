@@ -130,7 +130,7 @@ export function layoutOf(report: ReportView): Layout {
       textOf(place),
     )
     const guests = basis.filter(item => !isAtHome(item.statement))
-    const folded = lengthOf(guests) > SHORT ? guests : []
+    const folded = lengthOf(guests) > roomBeside(place) ? guests : []
     const full = basis.filter(item => !folded.includes(item))
     const passed = new Set(quotesOf(full).map(quote => quote.source))
     for (const quote of below.flatMap(item => quotesOf(statementsBehind(idsOf(item), report)))) {
@@ -162,6 +162,12 @@ export function layoutOf(report: ReportView): Layout {
 
 const idsOf = (place: Place) => ('claim_ids' in place ? place.claim_ids : [place.claim_id])
 const textOf = (place: Place) => ('explanation' in place ? place.explanation : place.text)
+/** A finding also tells its risk, so there is more room beside it than beside a paragraph. */
+const roomBeside = (place: Place) => {
+  const risk = 'risk' in place ? place.risk : null
+  const told = [risk?.consequence, risk?.confidence_reason, risk?.lawyer_question]
+  return SHORT + told.reduce((sum, text) => sum + (text?.length ?? 0), 0)
+}
 const quotesOf = (items: readonly { quotes: QuoteView[] }[]) => items.flatMap(item => item.quotes)
 const lengthOf = (items: readonly Basis[]) =>
   [
