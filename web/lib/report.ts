@@ -16,6 +16,11 @@ export function statementsBehind(ids: readonly string[], report: ReportView): St
   return [...found.values()]
 }
 
+/** Whether a reader has to know more about an article than its name: the edition may not fit, or it was changed since. */
+export function hasWarning(source: SourceView): boolean {
+  return source.currency !== 'in_force' || source.changed
+}
+
 export type Basis = { statement: StatementView; isSaid: boolean; quotes: QuoteView[] }
 
 /** What a text rests on: each statement once, whether the text says it itself, and new quotes. */

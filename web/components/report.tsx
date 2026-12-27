@@ -2,7 +2,15 @@
 
 import { type ReactNode, useState } from 'react'
 import { fill } from '@/lib/format'
-import { type Basis, clauseLabel, type Layout, layoutOf, type Margin, type Place } from '@/lib/report'
+import {
+  type Basis,
+  clauseLabel,
+  hasWarning,
+  type Layout,
+  layoutOf,
+  type Margin,
+  type Place,
+} from '@/lib/report'
 import type {
   BlockView,
   ClauseView,
@@ -206,8 +214,7 @@ function Gloss(props: Viewing & { margin: Margin; isLaw: boolean }) {
   const { full, named, folded } = margin
   if (full.length + named.length + folded.length === 0) return null
   // A warning about an article must not disappear in a list of numbers.
-  const isPlain = ({ source }: Margin['named'][number]) =>
-    !isLaw && source.currency === 'in_force' && !source.changed
+  const isPlain = ({ source }: Margin['named'][number]) => !isLaw && !hasWarning(source)
   const plain = named.filter(isPlain)
   const acts = [...new Set(plain.map(item => item.source.act))]
   return (
@@ -294,9 +301,7 @@ function Quote({ quote, report, show }: Viewing & { quote: QuoteView }) {
       <p className="verbatim mt-1" lang={WORDS[source.language].tag}>
         <mark>{quote.text}</mark>
       </p>
-      {(source.currency !== 'in_force' || source.changed) && (
-        <Standing source={source} language={report.language} />
-      )}
+      {hasWarning(source) && <Standing source={source} language={report.language} />}
     </div>
   )
 }
@@ -429,7 +434,7 @@ function Clause(props: Context & { clause: ClauseView; isNewPart: boolean }) {
                         {nameOf(source, report.language)}
                       </button>
                       {source.title && <span className="block">{source.title}</span>}
-                      {source.changed && <span className="block text-crayon">{words.changed}</span>}
+                      {hasWarning(source) && <Standing source={source} language={report.language} />}
                     </li>
                   ))}
                 </ul>

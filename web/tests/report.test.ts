@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { basisOf, clauseLabel, homesOf, layoutOf, leftOut, SHORT, statementsBehind } from '../lib/report.ts'
-import type { ReportView, StatementView } from '../lib/schema.ts'
+import {
+  basisOf,
+  clauseLabel,
+  hasWarning,
+  homesOf,
+  layoutOf,
+  leftOut,
+  SHORT,
+  statementsBehind,
+} from '../lib/report.ts'
+import type { ReportView, SourceView, StatementView } from '../lib/schema.ts'
 import { WORDS } from '../lib/words.ts'
 
 const statement = (claim_id: string, ...builds_on: string[]) => ({ claim_id, builds_on })
@@ -42,6 +51,13 @@ test('a finding is shown in full once, and where the risks are if it is named th
   const homes = homesOf(report({ sections: [section('answer', answer), section('risks', risks)] }))
   assert.equal(homes.get('f1'), answer)
   assert.equal(homes.get('f2'), risks)
+})
+
+test('an article of another edition is never shown without a warning', () => {
+  const source = (currency: string, changed: boolean) => hasWarning({ currency, changed } as SourceView)
+  assert.equal(source('in_force', false), false)
+  assert.equal(source('in_force', true), true)
+  for (const currency of ['not_in_force', 'unconfirmed']) assert.equal(source(currency, false), true)
 })
 
 test('what the author of the text left out stays visible', () => {
