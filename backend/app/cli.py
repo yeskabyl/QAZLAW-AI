@@ -160,7 +160,11 @@ def main() -> int:
     except AccountExists:
         print("This address has an account already.", file=sys.stderr)
     except AlreadyImporting:
-        print("Another import is running.", file=sys.stderr)
+        print(
+            "Another import is running: this command in another window, or the worker, which looks for\n"
+            "changes once a day. Start this one again later. It goes on with what is still missing.",
+            file=sys.stderr,
+        )
     except (SourceUnavailable, StoreUnavailable) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
     return 1
