@@ -427,7 +427,7 @@ function Clause(props: Context & { clause: ClauseView; isNewPart: boolean }) {
             {sources.length > 0 && (
               <div>
                 <p className="font-semibold">{words.close}</p>
-                <ul className="grid gap-1.5">
+                <ul className="grid gap-3">
                   {sources.map(source => (
                     <li key={source.number}>
                       <button type="button" className="link text-left" onClick={() => show(source.number)}>
