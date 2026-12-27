@@ -44,14 +44,23 @@ def _line(result: ImportResult) -> str:
 
 async def import_laws(acts: Sequence[Act], history: bool) -> int:
     failed = 0
+
+    def show(results: list[ImportResult]) -> None:
+        nonlocal failed
+        for result in results:
+            print(_line(result), flush=True)
+            failed += result.outcome in (Outcome.REFUSED, Outcome.UNAVAILABLE)
+
     async with open_container(load_settings()) as container, open_importer(container) as importer:
         for act in acts:
-            results = await importer.update(act)
-            if history:
-                results += await importer.import_history(act)
-            for result in results:
-                print(_line(result), flush=True)
-                failed += result.outcome in (Outcome.REFUSED, Outcome.UNAVAILABLE)
+            show(await importer.update(act))
+        if history:
+            print(
+                "You can use the platform now. The earlier editions follow, for questions about the past.",
+                flush=True,
+            )
+            for act in acts:
+                show(await importer.import_history(act))
     return failed
 
 

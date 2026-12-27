@@ -39,6 +39,7 @@ class PlayedImporter(Importer):
         return [ImportResult(act.act_id, Language.RU, self.outcome, date(2026, 1, 1), 3, 0, problems)]
 
     async def import_history(self, act: Act) -> list[ImportResult]:
+        self.asked.append(f"old {act.act_id}")
         return []
 
 
@@ -102,16 +103,35 @@ async def test_a_failed_check_does_not_stop_the_worker(
     assert "a secret detail" not in caplog.text
 
 
-async def test_a_refused_edition_makes_the_command_fail(
-    container: Container, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def play_command(monkeypatch: pytest.MonkeyPatch, container: Container, importer: PlayedImporter) -> None:
     @asynccontextmanager
     async def opened(_: object) -> AsyncIterator[Container]:
         yield container
 
     monkeypatch.setattr(cli, "open_container", opened)
     monkeypatch.setattr(cli, "load_settings", lambda: None)
-    play(monkeypatch, PlayedImporter(Outcome.REFUSED), cli)
+    play(monkeypatch, importer, cli)
+
+
+async def test_the_law_of_today_is_imported_before_old_editions(
+    container: Container, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    importer, (first, second) = PlayedImporter(Outcome.IMPORTED), ACTS[:2]
+    play_command(monkeypatch, container, importer)
+    assert await cli.import_laws([first, second], history=True) == 0
+    assert importer.asked == [first.act_id, second.act_id, f"old {first.act_id}", f"old {second.act_id}"]
+    assert "You can use the platform now" in capsys.readouterr().out
+
+    importer.asked.clear()
+    assert await cli.import_laws([first], history=False) == 0
+    assert importer.asked == [first.act_id]
+    assert "You can use" not in capsys.readouterr().out
+
+
+async def test_a_refused_edition_makes_the_command_fail(
+    container: Container, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    play_command(monkeypatch, container, PlayedImporter(Outcome.REFUSED))
     assert await cli.import_laws([ACTS[0]], history=True) == 1
     output = capsys.readouterr().out
     assert f"{ACTS[0].act_id} rus 2026-01-01 refused" in output
