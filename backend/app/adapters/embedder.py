@@ -1,12 +1,13 @@
 """bge-m3 on our own CPU: turns text into vectors without sending it to anyone.
 
-The files come from one fixed version of a public repository and are checked against their hashes, so
-that vectors made on two computers can be compared.
+The files come from one fixed version of a public repository and are checked against their hashes. Every
+text is read on its own. So the same text always gets the same vector, whatever is read beside it.
 """
 
 import hashlib
 import os
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -20,13 +21,12 @@ from tokenizers import Encoding, Tokenizer
 
 from app.ports import PassageTooLong, SearchUnavailable
 
-MODEL_ID = "bge-m3-int8@4de13258"
+MODEL_ID = "bge-m3-int8@4de13258"  # with another one, raise READING in app/knowledge/act.py as well
 DIMENSIONS = 1024
 MAX_TOKENS = 1024  # the longest passage in our acts has 788
 
 _VERSION = "https://huggingface.co/Xenova/bge-m3/resolve/4de13258303883538bd53b696b452bf8099f0858"
-_TOKENS_PER_BATCH = 2048  # padding included; larger batches need more memory and are not faster
-_PADDING = 1
+_TEXTS_AT_ONCE = 4  # each in a call of its own; more at once were not faster
 
 
 @dataclass(frozen=True)
@@ -101,41 +101,22 @@ class OnnxEmbedder:
         return self._embed(encoded)
 
     def _embed(self, encoded: list[Encoding]) -> Sequence[Sequence[float]]:
-        vectors: list[Sequence[float]] = [()] * len(encoded)
-        for batch in _batches([len(item.ids) for item in encoded]):
-            longest = max(len(encoded[index].ids) for index in batch)
-            ids = np.full((len(batch), longest), _PADDING, dtype=np.int64)
-            for row, index in enumerate(batch):
-                ids[row, : len(encoded[index].ids)] = encoded[index].ids
-            for index, vector in zip(batch, self._run(ids), strict=True):
-                vectors[index] = vector.tolist()
-        return vectors
+        """No batches: the 8-bit model rounds a batch as a whole, so neighbours would change a vector."""
+        with ThreadPoolExecutor(_TEXTS_AT_ONCE) as pool:
+            return list(pool.map(lambda item: self._run(np.array([item.ids], dtype=np.int64)), encoded))
 
-    def _run(self, ids: NDArray[np.int64]) -> NDArray[np.float32]:
-        inputs = {"input_ids": ids, "attention_mask": (ids != _PADDING).astype(np.int64)}
-        output = self._model()[1].run(None, inputs)
+    def _run(self, ids: NDArray[np.int64]) -> Sequence[float]:
+        output = self._model()[1].run(None, {"input_ids": ids, "attention_mask": np.ones_like(ids)})
         hidden: NDArray[np.float32] = output[0]
-        first = hidden[:, 0] if hidden.ndim == 3 else hidden  # bge-m3 puts the meaning into the first token
-        normalised: NDArray[np.float32] = first / np.linalg.norm(first, axis=1, keepdims=True)
-        return normalised
+        [first] = hidden[:, 0] if hidden.ndim == 3 else hidden  # bge-m3 puts the meaning into the first token
+        vector: list[float] = (first / np.linalg.norm(first)).tolist()
+        return vector
 
 
 @lru_cache(maxsize=1)
 def shared_embedder(folder: Path) -> OnnxEmbedder:
     """One copy of the model for the whole process. If the files are missing, the next call looks again."""
     return OnnxEmbedder(folder)
-
-
-def _batches(lengths: Sequence[int]) -> Iterator[list[int]]:
-    """Texts of similar length together, so that little time goes into padding."""
-    batch: list[int] = []
-    for index in sorted(range(len(lengths)), key=lengths.__getitem__):
-        if batch and lengths[index] * (len(batch) + 1) > _TOKENS_PER_BATCH:
-            yield batch
-            batch = []
-        batch.append(index)
-    if batch:
-        yield batch
 
 
 def download_model(folder: Path, report: Callable[[str], None] = print) -> None:

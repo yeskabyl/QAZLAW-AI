@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import httpx
@@ -76,14 +77,14 @@ class FakeModel(OnnxEmbedder):
         for file in (MODEL, TOKENIZER):
             (folder / file.name).write_bytes(b"")
         super().__init__(folder)
-        self.batches: list[tuple[int, int]] = []
+        self.read: list[tuple[int, ...]] = []
 
     def _encode(self, texts):  # type: ignore[no-untyped-def]
         return [_Encoding(text) for text in texts]
 
-    def _run(self, ids: NDArray[np.int64]) -> NDArray[np.float32]:
-        self.batches.append((ids.shape[0], ids.shape[1]))
-        return np.asarray((ids != 1).sum(axis=1, keepdims=True), dtype=np.float32)
+    def _run(self, ids: NDArray[np.int64]) -> Sequence[float]:
+        self.read.append(ids.shape)
+        return [float(ids.size)]
 
 
 class _Encoding:
@@ -94,13 +95,12 @@ class _Encoding:
         self.ids = self.ids[:length]
 
 
-def test_vectors_come_back_in_the_order_of_the_texts(tmp_path: Path) -> None:
+def test_every_text_is_read_on_its_own_and_the_vectors_keep_their_order(tmp_path: Path) -> None:
     model = FakeModel(tmp_path)
     lengths = [900, 3, 500, 40, 1000, 7, 600, 41]
     vectors = model.embed_passages([words(length) for length in lengths])
     assert [vector[0] for vector in vectors] == lengths
-    assert all(texts * longest <= 2048 for texts, longest in model.batches)
-    assert len(model.batches) < len(lengths)
+    assert sorted(model.read) == [(1, length) for length in sorted(lengths)]
 
 
 def test_a_passage_that_the_model_cannot_read_whole_is_refused_but_a_long_question_is_cut(
