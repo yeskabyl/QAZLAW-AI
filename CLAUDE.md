@@ -23,7 +23,7 @@ npm ci
 npm test && npm run build && npm run check  # the build writes types that the check needs
 ```
 
-The whole platform: `docker compose up -d --build --wait` in the repository root. The API reads the built page only when it starts.
+The whole platform: `docker compose up -d --build --wait` in the repository root. The API reads the built page only when it starts. `python deploy/check.py` tries the installation for a server, with backup and restore, in a project of its own.
 
 ## Rules that must not be broken
 
@@ -53,6 +53,13 @@ The whole platform: `docker compose up -d --build --wait` in the repository root
 | A background job that ended with an error went unnoticed, and the worker looked alive | `until_stopped` ends the worker, and Docker starts a new one |
 | An effect in React returned the result of `scrollIntoView`, which newer browsers fill with a promise, and the page crashed | Effects use braces; a test looks for the short form |
 | On Windows Next.js gives some files of the built page other names. A followed link then showed an empty page, and the 404 in the console looked harmless | `web/scripts/exported.ts` repairs the names after the build and stops it if a file is missing |
+| A library sends data about its use: onnxruntime reported to Microsoft in all our runs before Phase 10 | `app/adapters/__init__.py` switches it off before the first import. Look for this in every new library that brings compiled code |
+| Docker Compose built the same image once for every service, five at a time | Only the service `secrets` builds it. The others have `pull_policy: never` |
+| Limits of the proxy count for each router separately, and Go's server reads the rest of a body before it refuses | Measure limits with short requests to one route |
+| A test expected a date that was only right on the day it was written | Use a fixed `today`, or compute the expected value. Try the tests with a clock in the future |
+| Tests that measure seconds failed on a laptop on battery | Measure computing time (`time.process_time`), and wait for events, not for a fixed time |
+| A page for unknown addresses came without its styles, because Starlette sends it past our code | `WebPage.get_response` gives it its policy |
+| Reports looked fine with small test data and were unreadable with real amounts | Look at a report of a realistic size after every change of the page or the export |
 | FastAPI calls an empty answer (204) JSON | The page reads the text first and parses only what is there |
 | Claude Opus 5.6 rejects `temperature`, a forced `tool_choice` and switched-off thinking | See `adapters/claude.py`; the history sent back must be append-only |
 

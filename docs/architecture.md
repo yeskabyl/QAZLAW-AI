@@ -1,6 +1,6 @@
 # Architecture
 
-**Status, 23 December 2026.** Phases 1 to 9 of the [roadmap](roadmap.md) are built and tested: from the infrastructure and the agent harness to the web page, the evaluation and a security review. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
+**Status, 27 December 2026.** All ten phases of the [roadmap](roadmap.md) are built and tested: from the infrastructure and the agent harness to the web page, the evaluation, a security review and the installation on a server. So far a scripted model has played the agents, because there is no API key. The [phase reports](phase-reports.md) say what was checked and what was not. Numbers marked *measured* come from real runs; limits and targets are my choices. "The specification" means the project brief that this design answers; it is not in the repository.
 
 ## 1. The main idea
 
@@ -233,7 +233,7 @@ A conclusion is never more certain than the claims it rests on. "Applied on that
 
 A paragraph is only as certain as its weakest claim. If the Legal Writer has put a claim into other words, nobody has compared these words with the law. So such a paragraph does not carry the label of a check. It says what it is based on, for example "based on what was checked against the law", and the checked statement stands beside it with its own label and quote.
 
-The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database.
+The report is stored as sections that point to claims and evidence. The page and the Markdown file are both built from it, so every quote, article number, date and link comes from the database. In the file the statements are numbered, and every conclusion and every finding names the numbers it is based on.
 
 Quotes are always Kazakh or Russian. For an English report the translation is ours and is labelled unofficial. Every report also says that AI produced it, which art. 21 of the AI Law appears to require.
 
@@ -288,12 +288,12 @@ All paths below start with `/api/v1`. In development the complete description is
 
 **The page** (Next.js, TypeScript, Tailwind) works in Russian, Kazakh and English. It is exported as plain files, and the API serves them, so there is one address, one cookie and no server that runs JavaScript. Its security policy allows scripts and data only from that address; its own small inline scripts are allowed one by one through their hashes. The types of the API are generated (`python -m scripts.api_types`), and a test fails when they are out of date.
 
-What it shows: who works on the task and for how long, the articles found so far, how many statements passed the check, the text to approve, the report, and the complete record. In a report the evidence stands beside each statement: the article, the quote and, if something is not confirmed, the reason. A click opens the whole article with the quote marked. What the author of the report left out has its own section. So a Legal Writer that is careless or was tricked cannot hide a risk that another agent has found: only what the check rejected stays in the record alone. A risk that no agent has reported cannot be shown, but the clause itself always is.
+What it shows: who works on the task and for how long, the articles found so far, how many statements passed the check, the text to approve, the report, and the complete record. In a report the evidence stands beside each statement: the article, the quote and, if something is not confirmed, the reason. A click opens the whole article with the quote marked. One rule can carry a dozen conclusions, and its quote beside each of them would bury the text. So a statement stands in full where the report is about it, and elsewhere only if it is short. Otherwise the margin names the articles, and the rest unfolds with a click. A test puts 300 made-up reports together and checks that nothing gets lost. What the author of the report left out has its own section. So a Legal Writer that is careless or was tricked cannot hide a risk that another agent has found: only what the check rejected stays in the record alone. A risk that no agent has reported cannot be shown, but the clause itself always is.
 
 ## 12. Evaluation
 
 ```bash
-python -m app.evaluation                    # everything that needs no model, about ten minutes
+python -m app.evaluation                    # everything that needs no model, 15 to 25 minutes on a laptop
 python -m app.evaluation search contracts   # only these two parts
 python -m app.evaluation model --spend 20   # needs an API key; stops before it costs more than $20
 ```

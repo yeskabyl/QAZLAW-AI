@@ -33,11 +33,13 @@ From now on every `docker compose` command in this folder uses both files. The r
 ```bash
 docker compose up -d --build --wait
 docker compose run --rm worker python -m app.cli download-model   # once: 590 MB
-docker compose run --rm worker python -m app.cli import-laws      # once: about an hour
+docker compose run --rm worker python -m app.cli import-laws      # once: hours, see below
 docker compose run --rm worker python -m app.cli add-user you@example.com
 ```
 
 Then open `https://law.example.com` and sign in.
+
+The import kept all 12 processor threads of a laptop busy for two to three hours. On two cores it was not measured; expect it to need a night or more. If the connection to the server breaks, start the command again: it goes on from there. The law of today comes first, and the command says when the platform can be used.
 
 The second file changes four things:
 
