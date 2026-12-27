@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from 'react'
 import { fill } from '@/lib/format'
-import { basisOf, clauseLabel, homesOf, leftOut, statementsBehind } from '@/lib/report'
+import { type Basis, clauseLabel, type Layout, layoutOf, type Margin, type Place } from '@/lib/report'
 import type {
   BlockView,
   ClauseView,
@@ -12,14 +12,14 @@ import type {
   RiskLevel,
   SourceView,
   StatementStatus,
-  StatementView,
 } from '@/lib/schema'
 import { WORDS } from '@/lib/words'
 import { Article, nameOf, Standing } from './article'
 import { Mark, toneOf } from './mark'
 
 type Show = (source: number, quote?: string) => void
-type Context = { report: ReportView; show: Show }
+type Viewing = { report: ReportView; show: Show }
+type Context = Viewing & { layout: Layout }
 
 /** A report, in its own language: every statement on the left, what it rests on in the margin. */
 export function Report({ report }: { report: ReportView }) {
@@ -30,8 +30,9 @@ export function Report({ report }: { report: ReportView }) {
     if (source) setShown({ source, quote })
   }
   const isListOfArticles = report.sections.some(section => section.kind === 'sources')
-  const homes = homesOf(report)
-  const more = leftOut(report)
+  const layout = layoutOf(report)
+  const { left } = layout
+  const context = { report, layout, show }
 
   return (
     <div className="sheet px-5 py-8 sm:px-10 sm:py-12" lang={WORDS[report.language].tag}>
@@ -45,28 +46,18 @@ export function Report({ report }: { report: ReportView }) {
                 key={place}
                 block={block}
                 isLaw={section.kind === 'sources'}
-                homes={homes}
-                report={report}
-                show={show}
+                {...context}
               />
             ))}
           </Section>
         ))}
-        {more.findings.length + more.statements.length > 0 && (
+        {left.findings.length + left.statements.length > 0 && (
           <Section title={words.leftOut}>
-            {more.findings.map(finding => (
-              <Finding key={finding.finding_id} finding={finding} report={report} show={show} />
+            {left.findings.map(finding => (
+              <Finding key={finding.finding_id} finding={finding} {...context} />
             ))}
-            {more.statements.map(item => (
-              <Glossed
-                key={item.claim_id}
-                status={item.status}
-                label={item.label}
-                said={item.text}
-                statements={statementsBehind([item.claim_id], report)}
-                report={report}
-                show={show}
-              >
+            {left.statements.map(item => (
+              <Glossed key={item.claim_id} place={item} status={item.status} label={item.label} {...context}>
                 <p className="text-lg">{item.text}</p>
               </Glossed>
             ))}
@@ -79,8 +70,7 @@ export function Report({ report }: { report: ReportView }) {
                 key={clause.clause_id}
                 clause={clause}
                 isNewPart={clause.heading !== report.clauses[place - 1]?.heading}
-                report={report}
-                show={show}
+                {...context}
               />
             ))}
           </Section>
@@ -131,18 +121,17 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  */
 function Glossed(
   props: Context & {
+    place: Place
     status: StatementStatus | null
     label: string | null
-    said: string
     isRetold?: boolean
-    statements: StatementView[]
-    sources?: number[]
     isLaw?: boolean
     id?: string
     children: ReactNode
   },
 ) {
-  const { status, said, statements, sources = [], isLaw = false, report, show } = props
+  const { status, report, show } = props
+  const margin = props.layout.margins.get(props.place)
   const tone = status && toneOf(status)
   const isSealed = tone === 'text-seal' && !props.isRetold
   return (
@@ -154,48 +143,31 @@ function Glossed(
           {status && (
             <p className={`mt-1 text-sm font-semibold ${isSealed ? tone : 'text-pencil'}`}>{props.label}</p>
           )}
-          <Doubts statements={statements} report={report} />
+          <Doubts doubts={margin?.doubts ?? []} report={report} />
         </div>
       </div>
-      <Margin
-        said={said}
-        statements={statements}
-        sources={sources}
-        isLaw={isLaw}
-        report={report}
-        show={show}
-      />
+      {margin && <Gloss margin={margin} isLaw={props.isLaw ?? false} report={report} show={show} />}
     </div>
   )
 }
 
-function Block(props: Context & { block: BlockView; isLaw: boolean; homes: Map<string, BlockView> }) {
-  const { block, isLaw, homes, report, show } = props
-  const named = report.findings.filter(item => block.finding_ids.includes(item.finding_id))
-  const here = named.filter(item => homes.get(item.finding_id) === block)
-  const elsewhere = named.filter(item => !here.includes(item))
-  // The evidence of a finding stands beside the finding and is not repeated here.
-  const theirs = statementsBehind(
-    here.flatMap(item => item.claim_ids),
-    report,
-  )
-  const quotedBelow = new Set(theirs.flatMap(item => item.quotes).map(quote => quote.source))
-  const isSaidBelow = here.some(
-    item => block.text.includes(item.explanation) || item.title.includes(block.text),
+function Block(props: Context & { block: BlockView; isLaw: boolean }) {
+  const { block, isLaw, ...context } = props
+  const { report, layout } = context
+  const here = layout.under.get(block) ?? []
+  const elsewhere = report.findings.filter(
+    item => block.finding_ids.includes(item.finding_id) && !here.includes(item),
   )
   return (
     <>
-      {!isSaidBelow && (
+      {layout.margins.has(block) && (
         <Glossed
+          place={block}
           status={block.status}
           label={block.label}
-          said={block.text}
           isRetold={block.retold}
-          statements={statementsBehind(block.claim_ids, report).filter(item => !theirs.includes(item))}
-          sources={block.sources.filter(number => !quotedBelow.has(number))}
           isLaw={isLaw}
-          report={report}
-          show={show}
+          {...context}
         >
           <p className={isLaw ? 'verbatim text-lg' : 'text-lg whitespace-pre-line'}>{block.text}</p>
           {elsewhere.map(item => (
@@ -208,22 +180,20 @@ function Block(props: Context & { block: BlockView; isLaw: boolean; homes: Map<s
         </Glossed>
       )}
       {here.map(item => (
-        <Finding key={item.finding_id} finding={item} report={report} show={show} />
+        <Finding key={item.finding_id} finding={item} {...context} />
       ))}
     </>
   )
 }
 
-function Doubts({ statements, report }: { statements: StatementView[]; report: ReportView }) {
+function Doubts({ doubts, report }: { doubts: string[]; report: ReportView }) {
   const words = WORDS[report.language].report
-  const doubts = new Set(statements.flatMap(item => [...item.doubts, item.checker_note ?? '']))
-  doubts.delete('')
-  if (doubts.size === 0) return null
+  if (doubts.length === 0) return null
   return (
     <div className="mt-2 text-sm">
       <p className="font-medium">{words.why}:</p>
       <ul className="list-disc pl-5 text-pencil">
-        {[...doubts].map(doubt => (
+        {doubts.map(doubt => (
           <li key={doubt}>{doubt}</li>
         ))}
       </ul>
@@ -231,48 +201,89 @@ function Doubts({ statements, report }: { statements: StatementView[]; report: R
   )
 }
 
-function Margin(
-  props: Context & { said: string; statements: StatementView[]; sources: number[]; isLaw: boolean },
-) {
-  const { report, show } = props
-  const basis = basisOf(props.statements, props.said)
-  const quoted = new Set(basis.flatMap(item => item.quotes).map(quote => quote.source))
-  const others = report.sources.filter(
-    item => props.sources.includes(item.number) && !quoted.has(item.number),
-  )
-  if (basis.length === 0 && others.length === 0) return null
+function Gloss(props: Viewing & { margin: Margin; isLaw: boolean }) {
+  const { margin, isLaw, report, show } = props
+  const { full, named, folded } = margin
+  if (full.length + named.length + folded.length === 0) return null
+  // A warning about an article must not disappear in a list of numbers.
+  const isPlain = ({ source }: Margin['named'][number]) =>
+    !isLaw && source.currency === 'in_force' && !source.changed
+  const plain = named.filter(isPlain)
+  const acts = [...new Set(plain.map(item => item.source.act))]
   return (
     <aside className="grid content-start gap-5 max-[62rem]:pl-10">
-      {basis.map(({ statement, isSaid, quotes }) => (
-        <div key={statement.claim_id} className="grid gap-3">
-          {!isSaid && (
-            <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
-              <Mark status={statement.status} />
-              <div>
-                <p>{statement.text}</p>
-                <p className={`text-sm font-semibold ${toneOf(statement.status)}`}>{statement.label}</p>
-              </div>
-            </div>
-          )}
-          {quotes.map(quote => (
-            <Quote key={`${quote.source} ${quote.text}`} quote={quote} report={report} show={show} />
-          ))}
+      {full.map(item => (
+        <Evidence key={item.statement.claim_id} basis={item} report={report} show={show} />
+      ))}
+      {acts.map(act => (
+        <div key={act} className="text-sm">
+          <p>{act}</p>
+          <ul className="flex flex-wrap gap-x-4">
+            {plain
+              .filter(item => item.source.act === act)
+              .map(({ source, quote }) => (
+                <li key={source.number}>
+                  <button type="button" className="link py-1" onClick={() => show(source.number, quote)}>
+                    {fill(WORDS[report.language].report.article, { n: source.article })}
+                  </button>
+                </li>
+              ))}
+          </ul>
         </div>
       ))}
-      {others.map(source => (
-        <div key={source.number}>
-          <button type="button" className="link text-left text-sm" onClick={() => show(source.number)}>
-            {nameOf(source, report.language)}
-          </button>
-          {source.title && <p className="text-sm">{source.title}</p>}
-          {props.isLaw && <Standing source={source} language={report.language} />}
-        </div>
-      ))}
+      {named
+        .filter(item => !isPlain(item))
+        .map(({ source, quote }) => (
+          <div key={source.number}>
+            <button
+              type="button"
+              className="link text-left text-sm"
+              onClick={() => show(source.number, quote)}
+            >
+              {nameOf(source, report.language)}
+            </button>
+            {source.title && <p className="text-sm">{source.title}</p>}
+            <Standing source={source} language={report.language} />
+          </div>
+        ))}
+      {folded.length > 0 && (
+        <details className="folded">
+          <summary className="text-sm font-medium text-seal">
+            {fill(WORDS[report.language].report.basis, { n: folded.length })}
+          </summary>
+          <div className="mt-4 grid gap-5">
+            {folded.map(item => (
+              <Evidence key={item.statement.claim_id} basis={item} report={report} show={show} />
+            ))}
+          </div>
+        </details>
+      )}
     </aside>
   )
 }
 
-function Quote({ quote, report, show }: Context & { quote: QuoteView }) {
+/** A statement, unless the text beside it says it already, and the exact words of the law for it. */
+function Evidence({ basis, report, show }: Viewing & { basis: Basis }) {
+  const { statement, isSaid, quotes } = basis
+  return (
+    <div className="grid gap-3">
+      {!isSaid && (
+        <div className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
+          <Mark status={statement.status} />
+          <div>
+            <p>{statement.text}</p>
+            <p className={`text-sm font-semibold ${toneOf(statement.status)}`}>{statement.label}</p>
+          </div>
+        </div>
+      )}
+      {quotes.map(quote => (
+        <Quote key={`${quote.source} ${quote.text}`} quote={quote} report={report} show={show} />
+      ))}
+    </div>
+  )
+}
+
+function Quote({ quote, report, show }: Viewing & { quote: QuoteView }) {
   const source = report.sources.find(item => item.number === quote.source)
   if (!source) return null
   return (
@@ -314,18 +325,17 @@ function Risk({ finding }: { finding: FindingView }) {
   )
 }
 
-function Finding({ finding, report, show }: Context & { finding: FindingView }) {
+function Finding({ finding, ...context }: Context & { finding: FindingView }) {
+  const { report } = context
   const all = WORDS[report.language]
   const { risk } = finding
   return (
     <Glossed
       id={`finding-${finding.finding_id}`}
+      place={finding}
       status={finding.status}
       label={finding.label}
-      said={finding.explanation}
-      statements={statementsBehind(finding.claim_ids, report)}
-      report={report}
-      show={show}
+      {...context}
     >
       <div className="grid gap-2">
         <h3 className="text-lg font-semibold">{finding.title}</h3>
@@ -363,6 +373,7 @@ function Clause(props: Context & { clause: ClauseView; isNewPart: boolean }) {
   const words = WORDS[report.language].report
   const findings = report.findings.filter(item => clause.finding_ids.includes(item.finding_id))
   const sources = report.sources.filter(item => clause.sources.includes(item.number))
+  const Name = clause.heading ? 'h4' : 'h3'
   const isMissed = !clause.reviewed && report.ai_generated
   const hasNotes =
     clause.summary || isMissed || findings.length + clause.obligations.length + sources.length > 0
@@ -373,12 +384,12 @@ function Clause(props: Context & { clause: ClauseView; isNewPart: boolean }) {
       )}
       <div className="glossed">
         <div>
-          <h4 className="font-semibold first-letter:uppercase">
+          <Name className="font-semibold first-letter:uppercase">
             {clause.name}
             {clause.page && (
               <span className="font-normal text-pencil"> ({fill(words.page, { n: clause.page })})</span>
             )}
-          </h4>
+          </Name>
           <p className="verbatim mt-1">{clause.text}</p>
         </div>
         {hasNotes && (

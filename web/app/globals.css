@@ -234,4 +234,9 @@ dialog::backdrop {
   .sheet {
     box-shadow: none;
   }
+
+  /* Nobody can open it on paper. The same evidence stands in full in another place of the report. */
+  .folded:not([open]) {
+    display: none;
+  }
 }
