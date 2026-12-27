@@ -6,13 +6,14 @@ describes the API.
 
 import base64
 import hashlib
+import os
 import re
 from pathlib import Path
 
 from fastapi import APIRouter
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse
-from starlette.responses import Response
+from starlette.responses import FileResponse, Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import Scope
 
@@ -54,13 +55,17 @@ class WebPage(StaticFiles):
 
     def file_response(self, full_path: str, *args: object, **options: object) -> Response:  # type: ignore[override]
         response = super().file_response(full_path, *args, **options)  # type: ignore[arg-type]
-        policy = self._policies.get(Path(full_path).resolve())
-        if policy:
-            response.headers["Content-Security-Policy"] = policy
+        self._let_load(response, full_path)
         return response
+
+    def _let_load(self, response: Response, path: str | os.PathLike[str]) -> None:
+        if policy := self._policies.get(Path(path).resolve()):
+            response.headers["Content-Security-Policy"] = policy
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         response = await super().get_response(path, scope)
+        if response.status_code == 404 and isinstance(response, FileResponse):
+            self._let_load(response, response.path)  # Starlette sends this page without `file_response`
         has_hash = path.replace("\\", "/").startswith("_next/static/") and response.status_code == 200
         # Other files belong to one build. An old one would ask for scripts that no longer exist.
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if has_hash else "no-cache"

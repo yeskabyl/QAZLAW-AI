@@ -36,7 +36,7 @@ async def visitor(tmp_path: Path) -> AsyncIterator[httpx.AsyncClient]:
         "index.html": START,
         "task/index.html": b"<script>task()</script>",
         "task/__next.task.__PAGE__.txt": b'["/_next/static/a1.js"]',
-        "404.html": b"<p>There is no such page</p>",
+        "404.html": b"<p>There is no such page</p><script>missing()</script>",
         "_next/static/a1.js": b"start = 1",
     }.items():
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,8 @@ async def test_a_file_without_a_hash_is_asked_for_again_every_time(visitor: http
 
 async def test_the_page_does_not_hide_the_errors_of_the_api(visitor: httpx.AsyncClient) -> None:
     missing = await visitor.get("/nothing-here")
-    assert (missing.status_code, missing.text) == (404, "<p>There is no such page</p>")
+    assert (missing.status_code, missing.text[:28]) == (404, "<p>There is no such page</p>")
+    assert allowed(b"missing()") in missing.headers["content-security-policy"]
     outside = await visitor.get("/..%2f..%2fpyproject.toml")
     assert outside.status_code == 404
 
