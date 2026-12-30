@@ -229,13 +229,15 @@ class PostgresLibrary:
                 )
             )
 
-    async def newest(self, language: Language) -> Sequence[NewestEdition]:
-        """The current edition of every act, by title."""
+    async def newest(self, language: Language, until: date) -> Sequence[NewestEdition]:
+        """The last edition of every act that has begun by that day. The source also shows future ones."""
         query = (
             select(LawEdition)
             .ext(distinct_on(LawEdition.act_id))
             .where(LawEdition.active, LawEdition.language == language)
-            .order_by(LawEdition.act_id, LawEdition.edition_date.desc())
+            .order_by(
+                LawEdition.act_id, (LawEdition.edition_date <= until).desc(), LawEdition.edition_date.desc()
+            )
         )
         async with transaction(self._sessions) as session:
             rows = await session.scalars(query)

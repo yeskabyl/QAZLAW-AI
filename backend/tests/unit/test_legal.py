@@ -13,6 +13,7 @@ from app.schemas.legal import (
     Citation,
     CitationProblem,
     Currency,
+    CurrencyReason,
     Notice,
     check_citation,
     check_currency,
@@ -68,6 +69,16 @@ def test_a_fresh_edition_is_in_force() -> None:
 )
 def test_doubt_about_the_edition_is_never_reported_as_in_force(changes: dict[str, object]) -> None:
     assert check_currency(evidence(**changes), TODAY).currency is Currency.UNCONFIRMED
+
+
+def test_a_text_that_the_source_changed_or_took_back_is_not_called_an_older_edition() -> None:
+    source = evidence()
+    ours = source.edition.edition_date
+    changed = check_currency(source.model_copy(update={"next_edition_date": ours}), TODAY)
+    assert (changed.currency, changed.why) == (Currency.UNCONFIRMED, CurrencyReason.SOURCE_CHANGED)
+    later = {"next_edition_date": ours + timedelta(days=1)}
+    outdated = check_currency(source.model_copy(update=later), TODAY)
+    assert (outdated.currency, outdated.why) == (Currency.UNCONFIRMED, CurrencyReason.LATER_EDITION)
 
 
 def test_an_announced_change_matters_only_from_its_date() -> None:

@@ -251,6 +251,11 @@ _CURRENCY: Mapping[CurrencyReason, Names] = {
         "Бізде жоқ кейінірек редакция бар ({day}).",
         "There is a later edition ({day}) that we do not have.",
     ),
+    CurrencyReason.SOURCE_CHANGED: _names(
+        "Источник изменил свой текст, и мы не смогли это учесть. У нас редакция от {day}.",
+        "Дереккөз өз мәтінін өзгертті, біз оны ескере алмадық. Бізде {day} күнгі редакция бар.",
+        "The source has changed its text, and we could not take that over. Our edition is of {day}.",
+    ),
     CurrencyReason.TWO_WORDINGS: _names(
         "На одну дату в источнике есть два текста этой статьи, и они расходятся: в двух записях или на двух "
         "языках.",

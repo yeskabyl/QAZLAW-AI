@@ -9,6 +9,7 @@ from pydantic import AwareDatetime
 
 from app.api.access import AccountDep, ContainerDep
 from app.api.errors import not_found
+from app.api.tasks import today
 from app.core import heartbeat
 from app.database.law import NewestEdition
 from app.orchestration.markdown import as_markdown
@@ -65,4 +66,4 @@ async def laws(
     account: AccountDep, container: ContainerDep, language: Literal[Language.RU, Language.KZ] = Language.RU
 ) -> Sequence[NewestEdition]:
     """The acts that we cover. Nothing else is searched."""
-    return await open_library(container).newest(language)
+    return await open_library(container).newest(language, until=today())

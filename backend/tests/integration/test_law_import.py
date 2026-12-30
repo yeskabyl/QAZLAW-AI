@@ -2,7 +2,7 @@
 
 import hashlib
 from collections.abc import Iterable, Mapping, Sequence
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select
@@ -274,7 +274,21 @@ async def test_an_older_edition_does_not_replace_a_newer_one(world: World) -> No
     results = await world.update()
     assert outcomes(results.values()) == [Outcome.REFUSED, Outcome.REFUSED]
     assert "went back from 2026-03-01 to 2026-01-10" in results[RU].problems[0]
-    assert (await world.edition()).edition_date == SECOND
+    edition = await world.edition()
+    assert (edition.edition_date, edition.next_edition_date) == (SECOND, SECOND), "nobody may rely on it"
+
+
+async def test_an_edition_that_has_not_begun_yet_is_not_shown_as_the_current_one(world: World) -> None:
+    world.site.add(FIRST, TEXTS)
+    await world.update()
+    world.site.add(SECOND, TEXTS | {"2": "Будущий текст."})
+    await world.update()
+
+    async def shown(day: date) -> list[date]:
+        return [item.edition_date for item in await world.library.newest(RU, until=day)]
+
+    assert await shown(SECOND - timedelta(days=1)) == [FIRST]
+    assert await shown(SECOND) == [SECOND]
 
 
 async def test_an_inserted_article_that_gets_lost_is_noticed(world: World) -> None:

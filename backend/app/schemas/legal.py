@@ -98,6 +98,7 @@ class CurrencyReason(StrEnum):
     STATUS_UNKNOWN = "status_unknown"
     ENDED = "ended"
     LATER_EDITION = "later_edition"
+    SOURCE_CHANGED = "source_changed"
     TWO_WORDINGS = "two_wordings"
     APPLIES_LATER = "applies_later"
     CONDITION = "condition"
@@ -113,6 +114,8 @@ _IN_ENGLISH: Mapping[CurrencyReason, str] = {
     CurrencyReason.STATUS_UNKNOWN: "The source gives no status that we recognise.",
     CurrencyReason.ENDED: "The act is no longer in force ({day}).",
     CurrencyReason.LATER_EDITION: "A later edition exists ({day}).",
+    CurrencyReason.SOURCE_CHANGED: "The source has changed its text, and we could not take that over. "
+    "Our edition is of {day}.",
     CurrencyReason.TWO_WORDINGS: "For one date the source has two texts of this article that do not agree, "
     "in two records or in two languages.",
     CurrencyReason.APPLIES_LATER: "This wording applies only from {day}.",
@@ -165,8 +168,10 @@ def check_currency(
         ended = evidence.out_of_force_since
         if ended is None or as_of >= ended:
             return not_in_force(CurrencyReason.ENDED, ended)
-    if evidence.next_edition_date is not None and evidence.next_edition_date <= as_of:
-        return doubt(CurrencyReason.LATER_EDITION, evidence.next_edition_date)
+    later = evidence.next_edition_date
+    if later is not None and later <= as_of:
+        is_ours = later == edition_date  # the import refused what the source shows for this date now
+        return doubt(CurrencyReason.SOURCE_CHANGED if is_ours else CurrencyReason.LATER_EDITION, later)
     if evidence.conflicting_record:
         return doubt(CurrencyReason.TWO_WORDINGS)
     for notice in evidence.notices:

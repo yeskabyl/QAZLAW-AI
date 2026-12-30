@@ -8,7 +8,7 @@ import logging
 import random
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from app.database.law import PostgresLibrary
 from app.evaluation.results import Origin, Result, share_of
@@ -33,7 +33,7 @@ async def measure_freshness(
     checked_at = {
         (item.act_id, language): item.status_checked_at
         for language in (Language.RU, Language.KZ)
-        for item in await library.newest(language)
+        for item in await library.newest(language, until=date.max)
     }
     fresh = [text in checked_at and now - checked_at[text] <= _FRESH for text in texts]
     count, share = share_of(fresh)

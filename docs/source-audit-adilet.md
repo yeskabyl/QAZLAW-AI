@@ -1,6 +1,6 @@
 # Source audit: adilet.zan.kz
 
-What the main legal source really returns, and what our code must do about it. Checked on 22–23 December 2026 with a small number of requests, about one per second, on paths that `robots.txt` allows. Statements about the law are my reading of the published Russian texts and need a lawyer's confirmation.
+What the main legal source really returns, and what our code must do about it. Checked on 22–23 December 2026, and once more on 31 December, with a small number of requests, about one per second, on paths that `robots.txt` allows. Statements about the law are my reading of the published Russian texts and need a lawyer's confirmation.
 
 ## Is it the right source?
 
@@ -121,6 +121,14 @@ What the parser had to learn, so that nobody removes it by mistake:
 The Labour Code had 19 editions in 2026. Since 2015, the median time between two editions is 22 days. From one edition to the next most text stays the same: between 25 August and 6 September, 217 of 227 articles were identical, and about 10% of the characters would need new embeddings.
 
 A contract needs older editions too. Under Civil Code art. 383 it must comply with the mandatory rules in force **when it was signed**, and later rules change it only if the law says so.
+
+### The night before 1 January 2027
+
+On 31 December 2026 we asked for all 26 texts and their lists of editions once more. This was the first time that we saw the source change around a day on which many laws begin:
+
+- **Kazakh texts can be ahead of the Russian ones.** Four acts had an edition for 1 January in Kazakh and none in Russian. For the Entrepreneurial Code the source already showed this future text as the current one.
+- **Our rules held.** We imported it and kept using the earlier text for 31 December. Arts. 93-1, 139 and 149 differ. Exactly these three carried a notice in our Russian text that they change on 1 January. So from that day the Russian wording is not confirmed until the new one arrives.
+- **The source can go back.** For the special part of the Civil Code it showed the Kazakh edition of 25 August again instead of the one of 21 October. We refuse this and mark the act in Kazakh as not confirmed until the source shows a text at least as new.
 
 ## Starting set of acts
 
