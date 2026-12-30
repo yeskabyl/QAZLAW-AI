@@ -90,6 +90,26 @@ async def test_removing_a_user_leaves_no_file_and_no_row(
         assert await session.scalar(text("SELECT count(*) FROM documents")) == 0
 
 
+async def test_a_command_that_nobody_can_answer_changes_nothing(
+    container: Container, command: Command, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Started by another program, there is no keyboard: a clear sentence, and not a traceback."""
+
+    def nobody(_: str) -> str:
+        raise EOFError
+
+    await command("add-user", ADDRESS, typed=[PASSWORD, PASSWORD])
+    for name in ("remove-user", "set-password"):
+        with monkeypatch.context() as patch:
+            patch.setattr("sys.argv", ["app.cli", name, ADDRESS])
+            patch.setattr("builtins.input", nobody)
+            patch.setattr(cli, "getpass", nobody)
+            assert await asyncio.to_thread(cli.main) == 1
+    known = await open_accounts(container).credentials(ADDRESS)
+    assert known
+    assert is_correct(PASSWORD, known[1])
+
+
 async def test_an_unknown_user_is_reported(command: Command) -> None:
     for words, typed in (("disable-user", []), ("set-password", [PASSWORD] * 2), ("remove-user", [ADDRESS])):
         code, printed = await command(words, ADDRESS, typed=typed)

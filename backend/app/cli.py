@@ -168,6 +168,8 @@ def main() -> int:
         print(f"{error}. Nothing was changed.", file=sys.stderr)
     except AccountExists:
         print("This address has an account already.", file=sys.stderr)
+    except EOFError:
+        print("This command asks a question and got no answer. Nothing was changed.", file=sys.stderr)
     except AlreadyImporting:
         print(
             "Another import is running: this command in another window, or the worker, which looks for\n"
