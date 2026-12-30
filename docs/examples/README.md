@@ -1,6 +1,6 @@
 # Example reports
 
-Four files as the platform exports them. Only the note at the top of each was added.
+Four files as the platform exports them. Only the note at the top of each was added. The [demo](https://yeskabyl.github.io/QAZLAW-AI/) shows the same four reports in the page, together with the record of what each agent received and returned.
 
 | File | What was asked | Who played the agents |
 |---|---|---|
@@ -19,6 +19,7 @@ Four files as the platform exports them. Only the note at the top of each was ad
 
 - **No request went through the Claude API**, because there was no key. For the first two reports, Claude Opus 5.6 in Claude Code, which also wrote this program, read each request of the platform and wrote the answer that the model would have to give. A helper script passed the files back and forth. It is not in this repository.
 - **The check of meaning was not independent.** The same assistant wrote the statements and judged them. In real use a separate call does this without knowing the reasoning.
+- For the demo the program ran both tasks again on 31 December with the same written answers. Except for the time, the reports came out word for word the same.
 - The time limits were off, and tokens were not counted. So these reports say nothing about quality on average, speed or cost.
 - The contracts, their parties and all numbers in them are invented. They come from [datasets/contracts](../../datasets/contracts/README.md).
 - **No lawyer has read any of this.**

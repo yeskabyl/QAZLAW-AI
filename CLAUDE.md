@@ -57,6 +57,7 @@ The whole platform: `docker compose up -d --build --wait` in the repository root
 | Docker Compose built the same image once for every service, five at a time | Only the service `secrets` builds it. The others have `pull_policy: never` |
 | Limits of the proxy count for each router separately, and Go's server reads the rest of a body before it refuses | Measure limits with short requests to one route |
 | A test expected a date that was only right on the day it was written | Use a fixed `today`, or compute the expected value. Try the tests with a clock in the future |
+| The search model gave a text other numbers in another batch, so results could not be repeated | Read every text on its own (`embedder.py`). Compare two fresh imports, not only two runs |
 | Tests that measure seconds failed on a laptop on battery | Measure computing time (`time.process_time`), and wait for events, not for a fixed time |
 | A page for unknown addresses came without its styles, because Starlette sends it past our code | `WebPage.get_response` gives it its policy |
 | Reports looked fine with small test data and were unreadable with real amounts | Look at a report of a realistic size after every change of the page or the export |

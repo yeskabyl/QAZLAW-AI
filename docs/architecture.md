@@ -204,17 +204,18 @@ Keywords cannot connect languages, so vectors are necessary, and bge-m3 (MIT lic
 
 | Query | Cases per language | Vectors alone: Kazakh / Russian / English | With keywords, as built: Kazakh / Russian / English |
 |---|---|---|---|
-| Everyday question | 55 | 89.1% / 90.9% / 92.7% | 92.7% / **89.1%** / 92.7% |
-| Title of an article | 200 | 99.5% / 100% / – | 99.5% / 100% / – |
-| Words around a number | 100 | 45% / 35% / – | 58% / 53% / – |
-| One rare word | 100 | 20% / 14% / – | 37% / 43% / – |
+| Everyday question | 55 | 87.3% / 89.1% / 92.7% | 90.9% / 90.9% / 92.7% |
+| Title of an article | 200 | 99.5% / 100% / – | 99.0% / 100% / – |
+| Words around a number | 100 | 47% / 38% / – | 60% / 54% / – |
+| One rare word | 100 | 20% / 14% / – | 36% / 43% / – |
 
-- **Keywords earn their place where vectors are weak:** numbers and rare words. The price is one everyday question in Russian that is no longer in the first five (49 of 55 instead of 50). We keep this visible instead of tuning the weight until the one question comes out right.
+- **Keywords earn their place where vectors are weak:** numbers and rare words. The price here is one Kazakh title of 200 that is no longer in the first five.
+- **One question more or less means nothing.** An everyday question counts for 1.8 points. With the vectors of the first index, which were computed in batches, keywords cost one question in Russian (49 instead of 50), and we reported the target as missed. The vectors of today differ a little, and now keywords win one (50 instead of 49). The search is the same.
 - **Comparing with both texts matters.** With the Russian text alone, a Kazakh title found its article in the first five in 87% of cases, with both texts in 96% (an experiment on the same acts, 400 titles).
 - **The usual way to combine results, rank fusion with equal weights, made search worse** for every language pair in the first test: 54% instead of 98% for Kazakh → Russian.
 - **Titles are easy,** because the title is part of the indexed text. The everyday questions are closer to real use, but they were written by an AI assistant that had read the articles, and the weight was chosen with the same questions. Real questions will probably do worse.
 
-**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all chunks, about 8,300 different ones, took 57 minutes while other work was running; later updates only need the articles that changed.
+**Speed and memory** on a laptop CPU: a search takes 0.1–0.3 s. The first one after a start takes about ten seconds more, to load the model and to build the keyword index. The process then needs 1.4 GB of memory. Computing the vectors of all chunks, about 8,800 different ones, takes one to two hours; later updates only need the articles that changed. Every text is read on its own, because the 8-bit model rounds a batch as a whole. So the same text always gets the same vector.
 
 Run it again with `python -m app.evaluation search`. The scripts behind the first table were throwaway and are not in the repository.
 
@@ -293,27 +294,27 @@ What it shows: who works on the task and for how long, the articles found so far
 ## 12. Evaluation
 
 ```bash
-python -m app.evaluation                    # everything that needs no model, 15 to 25 minutes on a laptop
+python -m app.evaluation                    # everything that needs no model, 5 to 25 minutes on a laptop
 python -m app.evaluation search contracts   # only these two parts
 python -m app.evaluation model --spend 20   # needs an API key; stops before it costs more than $20
 ```
 
 The measurements use the real legislation in the database and the same code as the platform. Each row of the result names the origin of its data: drawn from the legislation by code, read from the official site, invented, or written by an AI assistant and not reviewed by a lawyer. A missed target ends the command with an error.
 
-**The ten metrics of the specification, 23 December 2026:**
+**The ten metrics of the specification, 31 December 2026,** in an installation that was set up from the README:
 
 | Metric | What is measured | Result | Target |
 |---|---|---|---|
-| 1. Retrieval accuracy | The right article is among the first five for 55 everyday questions. The other queries are in [section 8](#8-law-index) | Kazakh 92.7%, Russian 89.1%, English 92.7% | As good as vectors alone. **Missed in Russian** (90.9%) |
+| 1. Retrieval accuracy | The right article is among the first five for 55 everyday questions. The other queries are in [section 8](#8-law-index) | Kazakh 90.9%, Russian 90.9%, English 92.7% | As good as vectors alone (87.3%, 89.1%, 92.7%) |
 | 2. Citation correctness | True quotes, and the same quotes spoiled in seven ways | 288 of 288 accepted, 1,342 of 1,342 refused | 100% |
-| 3. Source freshness | Time since the last comparison with the source, and a sample compared with the live site | 26 of 26 texts within 48 hours, 6 of 6 up to date | 100% |
+| 3. Source freshness | Time since the last comparison with the source, and a sample compared with the live site | **25 of 26 texts within 48 hours, missed:** for the Kazakh Civil Code (special part) the source went back to [an older text](source-audit-adilet.md#the-night-before-1-january-2027), which we refused. 6 of 6 up to date | 100% |
 | 4. Unsupported claims | True claims, and claims with a changed digit, without the word "not", or with a quote from another article | Needs an API key | 90% each |
 | 5. Clause extraction | Nine invented contracts in up to five layouts | Word 100% of 263. PDF 96.2% of 130, in two columns 95.8% of 24. Without numbers 91.7% of 12 | 95% with numbers |
 | 6. Risk consistency | The same findings are rated five times | Needs an API key | 80% |
 | 7. Agent routing | 36 labelled requests | Needs an API key | 95% |
 | 8. Tool reliability | 60 lookups and 40 searches through the tool engine, and six tools that break on purpose | All 106 as expected | 100% |
 | 9. Multilingual quality | The same question in three languages leads to a right article every time | 90.9% of 55, without a model. Nobody has judged how well the texts read | 80% |
-| 10. Whole tasks | The complete path of a question and of a contract, without a model | A right article is in the report for 92.7–94.5% of the questions. All 147 clauses are in the report | 90%, 100% |
+| 10. Whole tasks | The complete path of a question and of a contract, without a model | A right article is in the report for 90.9–96.4% of the questions. All 147 clauses are in the report | 90%, 100% |
 | | A right article stands beside a clause | **70.0% of 40** | None was set |
 | | The same with a model: checked statements that rest on a right article, every clause reviewed | Needs an API key | 80%, 100% |
 
@@ -335,7 +336,7 @@ In addition, the platform points out sentences that speak to a program. It notic
 
 - **They say nothing yet about the quality of legal answers.** That needs a model, and then a lawyer. Where the table says "without a model", the platform only finds and shows articles.
 - **The test data was written by an AI assistant** that had read the articles. Real questions will probably do worse.
-- **The number of articles beside a clause was chosen with the same 40 clauses.** With two articles, a right one was there for 50% of them.
+- **The number of articles beside a clause was chosen with the same 40 clauses.** With two articles, a right one was there for 50% of them, measured with the first index.
 - **Four of twelve false assumptions are missed** because the search does not bring up the article that contradicts them. They stay in the data as they are, and nothing was tuned to them.
 - **The price of `model` was never measured.** If every agent used its whole budget, a full run would cost about $240. The command sets the highest possible price of each case aside before it starts, and says how many cases no longer fitted into the limit.
 - **Nine agents were to be compared with a single one** that has the same tools and budget. This was not built, because it could not be run without a key. So there is no proof yet that nine agents are better.

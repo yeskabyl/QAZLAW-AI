@@ -7,6 +7,43 @@ Two terms used below:
 - **Scripted model:** a stand-in that plays the language model from a prepared script. It also checks every request the way the real API would. It shows that the code around the model works. It says nothing about the quality of answers.
 - **Broken on purpose:** one rule in the code is removed or reversed in a throwaway copy, and the tests must fail. If they still pass, a test is missing.
 
+## Phase 10: Deployment and documentation
+
+**Works:** with one more file the same platform runs on a server: behind a proxy with HTTPS, with limits for each network address, and with uploaded files read in a container without a network. One command saves everything, another brings it back into an empty installation. The [deployment guide](deployment.md) leads through it. Four [example reports](examples/README.md) show what comes out, and a [demo](https://yeskabyl.github.io/QAZLAW-AI/) shows them in the page itself. The demo has no server: it reads recorded answers of the API.
+
+**Checked:**
+
+- `python deploy/check.py` starts a server on this computer and tries all of it: HTTPS, the limits, a Word and a PDF contract, a reader that is away for a while, a backup, the loss of everything, a damaged backup, a wrong key, and the way back. It takes about three minutes, and the CI repeats it with every pull request.
+- The README, step by step, with a fresh copy of the repository and empty volumes: the start, the model, the import, a user, and in the browser a question in Kazakh and a contract in English. The import needed just under two hours. In between it was cut off, the laptop was restarted three days later, and the platform was updated; it went on where it had stopped. In the end all 209 editions had exactly the same articles as in the development database.
+- The whole [evaluation](architecture.md#12-evaluation) in that installation, in five minutes with the charger connected. Two targets were missed. The search does not find the article that contradicts 4 of 12 false assumptions, as before. And 25 of 26 texts were checked within 48 hours instead of all, because the source went back to an older text of one act. The Russian everyday questions, which had missed their target by one question in Phase 5, now reach it by one. That is chance and no better search.
+- Two complete reviews with realistic answers, a question in Russian and a contract in English. An AI assistant played all agents by hand. Every quote was accepted at the first attempt, and nine of 50 statements were sent back and corrected. This showed that the parts fit together with real amounts of text. It says nothing about a real model.
+- The last night of the year, when the source began to show the law of 1 January. The platform took over a future edition without using it too early, and refused an act for which the source had gone back to an older text. The three articles that change were exactly those that our other language version had announced. The [source audit](source-audit-adilet.md#the-night-before-1-january-2027) has the details.
+- The tests with the clock set 10 and 400 days ahead, and on a laptop on battery.
+- Live progress through a real Redis and through the proxy, for more than five minutes in one connection. Phase 8 had left this open.
+- 47 rules broken on purpose. All are caught, four of them only since tests were added.
+- The demo, built as for GitHub Pages: all pages in three languages, on a wide and a narrow screen, a wrong address, and the download of a report.
+
+**Mistakes of earlier phases that came to light.** All are fixed, and those in the program have tests:
+
+- **onnxruntime, which runs the search model, sent data about its use to Microsoft** in all our runs since Phase 4. The [security review](security-review.md#what-a-server-on-the-internet-needs-in-addition) has the details.
+- **A report of a realistic size could hardly be read.** The page was 36,000 pixels tall, because it repeated every quote beside every paragraph. The exported file did not say what a conclusion rests on. Small test data had hidden both.
+- **Which articles the search found depended a little on chance.** The 8-bit search model rounds a batch of texts as a whole, so the numbers for one passage depended on the passages that were read beside it. Two imports of the same law put a right article beside 28 and 25 of 40 clauses. Now every text is read on its own. The same text gave exactly the same numbers on Windows and on Linux.
+- **The page could hide a statement:** a paragraph was left out when the finding below it said the same, although it could name more evidence.
+- Beside a clause of a contract the page named the closest articles without a warning if their edition was newer than the chosen date. The warning stood only at the end and in the opened article.
+- The page with the laws called an edition of tomorrow the current one. And if the source took a text back, the report said that a later edition existed.
+- An unknown address showed a page without styles that said "Loading..." for ever.
+- The import finished one act with all its past before it began with the next. So the search knew only a few acts for most of the time.
+- The README promised an import of "about an hour". It takes about two on this laptop.
+- A test passed only on the day it was written. Twelve others failed on battery, because they measured time by the clock.
+- Docker built the same image five times at once.
+
+**Not checked:**
+
+- A certificate from Let's Encrypt and a real domain, because there was no server.
+- Visitors with IPv6 and many users at the same time.
+- An installation on a computer that never had Docker. The trial used a fresh copy of the repository with empty volumes, but on the computer where the platform was built.
+- Everything that needs a real model or a lawyer, as before.
+
 ## Phase 9: Evaluation and security
 
 **Works:** one command, `python -m app.evaluation`, measures the platform on the real legislation. It covers the ten metrics and the seven kinds of misleading input from the specification and says for each number where its data comes from. What needs a language model runs with the same command, but only with an API key and a limit in dollars. Reports now also point out what code alone can see: blanks, references that lead nowhere, articles that do not exist, and sentences that speak to a program.

@@ -2,7 +2,7 @@
 
 How to run the platform on a server that other people reach over the internet. To try it on your own computer, the [README](../README.md) is enough.
 
-**What was tried and what was not.** `python deploy/check.py` tries everything on this page on one computer, from the first start to a backup that is brought back into an empty installation, and the CI repeats it with every pull request. It uses the domain `localhost` and a certificate of its own. A real domain with a certificate from Let's Encrypt was never tried, because there was no server. Neither was an installation with many users.
+**What was tried and what was not.** `python deploy/check.py` starts such a server on one computer. It tries HTTPS, the limits, contracts, a backup, and the way back into an empty installation, and the CI repeats it with every pull request. It uses the domain `localhost` and a certificate of its own. The search model, the import of the law and an update were tried by hand in an installation without the proxy. A real domain with a certificate from Let's Encrypt was never tried, because there was no server. Neither was an installation with many users.
 
 ## What you need
 
@@ -39,7 +39,7 @@ docker compose run --rm worker python -m app.cli add-user you@example.com
 
 Then open `https://law.example.com` and sign in.
 
-The import kept all 12 processor threads of a laptop busy for two to three hours. On two cores it was not measured; expect it to need a night or more. If the connection to the server breaks, start the command again: it goes on from there. The law of today comes first, and the command says when the platform can be used.
+The import kept all 12 processor threads of a laptop busy for about two hours. On two cores it was not measured; expect it to need a night or more. If the connection to the server breaks, start the command again: it goes on from there. The law of today comes first, and the command says when the platform can be used.
 
 The second file changes four things:
 
@@ -65,7 +65,7 @@ docker compose run --rm backup          # saves everything into ./backups
 docker compose run --rm backup list
 ```
 
-A backup is a folder with the database, the encrypted contracts and their checksums. The platform keeps running meanwhile. A line for `crontab -e` that saves every night at three:
+A backup is a folder with the database, the encrypted contracts and their checksums. The platform keeps running meanwhile. With all thirteen acts and hardly any contracts it took 55 MB. A line for `crontab -e` that saves every night at three:
 
 ```
 0 3 * * * cd /srv/QAZLAW-AI && docker compose run --rm -T backup >> /var/log/qazlaw-backup.log 2>&1
@@ -119,6 +119,22 @@ If the rules for reading the legislation have changed, the worker reads the acts
 - **The logs contain no questions and no texts of contracts.** They hold IDs, sizes, times and outcomes. Docker keeps the last 100 MB of each service.
 - **If the source cannot be reached for a week,** all articles are shown as "not confirmed". The page also shows when the law was last checked.
 - **A new password** or a disabled account ends all sessions of that user at once: `python -m app.cli --help`.
+
+## The demo on GitHub Pages
+
+<https://yeskabyl.github.io/QAZLAW-AI/> shows the page of this repository with four recorded tasks. GitHub Pages only hands out files. It cannot run the API, the database, the search or the agents, so the demo is not a deployment of the platform: nobody can ask, upload or sign in there, and every page says so.
+
+What it shows are the answers that the API gave for real tasks, word for word, with their reports and the complete record of the agents. They are in `web/demo/`. [How these examples were made](examples/README.md) says who played the agents.
+
+The workflow `pages.yml` builds and publishes it after every change of `main`. In a copy of the repository, choose "GitHub Actions" once as the source in Settings, Pages. To see it on your computer:
+
+```bash
+cd web
+NEXT_PUBLIC_DEMO=1 npm run build
+python -m http.server --directory out 8080
+```
+
+To record other tasks, start the platform, let it finish them, and give their numbers from the address of the page to `node scripts/record.ts explained` or `found` (with an analysis, or without a model). The folder is public, so use only invented facts and contracts.
 
 ## Before real users
 
