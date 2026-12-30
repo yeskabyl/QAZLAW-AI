@@ -1,3 +1,4 @@
+import { addressOf, IS_DEMO, type RecordedTasks } from './demo.ts'
 import type {
   AccountView,
   ApprovalView,
@@ -34,9 +35,10 @@ export function refusalFrom(error: unknown): Refusal {
   return error instanceof Refusal ? error : new Refusal('internal', String(error))
 }
 
-/** What an answer means that did not come from the API, but from the proxy in front of it. */
+/** What an answer means that did not come from the API, but from a proxy or from the server of the demo. */
 function byStatus(status: number): Trouble {
   if (status === 429) return 'too_many_requests'
+  if (status === 404) return 'not_found'
   return status === 502 || status === 503 || status === 504 ? 'offline' : 'internal'
 }
 
@@ -58,7 +60,7 @@ async function call<T>(method: string, path: string, body?: object): Promise<T> 
   }
   let answer: Response
   try {
-    answer = await fetch(`/api/v1/${path}`, request)
+    answer = await fetch(IS_DEMO ? `${addressOf(path)}.json` : addressOf(path), request)
   } catch {
     throw new Refusal('offline')
   }
@@ -100,12 +102,13 @@ export const api = {
 
   ask: (question: Question) => call<Started>('POST', 'chat', question),
   tasks: () => call<OwnedTask[]>('GET', 'tasks'),
+  examples: () => call<RecordedTasks>('GET', 'examples'), // exists only in the demo
   task: (id: string) => call<TaskView>('GET', `tasks/${id}`),
   stop: (id: string) => call<void>('POST', `tasks/${id}/cancel`),
   deleteTask: (id: string) => call<void>('DELETE', `tasks/${id}`),
   trace: (id: string) => call<Trace>('GET', `tasks/${id}/trace`),
   content: (id: string, ref: string) =>
-    fetch(`/api/v1/tasks/${id}/contents/${ref}`).then(answer => {
+    fetch(addressOf(`tasks/${id}/contents/${ref}`)).then(answer => {
       if (!answer.ok) throw new Refusal('not_found')
       return answer.text()
     }),

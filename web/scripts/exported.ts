@@ -4,9 +4,12 @@
  * On Windows Next.js 16 writes it as `task/__next.task/__PAGE__.txt`, because it replaces only forward slashes
  * in the name. The browser then finds nothing and shows an empty page. Here such files get the right name. On
  * other systems there is nothing to do. The build stops if a page still has no such file.
+ *
+ * The demo also gets its recorded answers. A normal build does not contain them.
  */
-import { readdirSync, renameSync, rmSync } from 'node:fs'
+import { cpSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { IS_DEMO } from '../lib/demo.ts'
 
 export function giveRightNames(folder: string): void {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -44,4 +47,5 @@ if (import.meta.main) {
     console.error(`Links to these pages would show nothing: ${broken.join(', ')}`)
     process.exit(1)
   }
+  if (IS_DEMO) cpSync('demo', 'out/demo', { recursive: true })
 }

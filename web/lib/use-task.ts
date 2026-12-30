@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, type Refusal, refusalFrom } from './api'
+import { addressOf, IS_DEMO } from './demo'
 import type { TaskStatus, TaskView } from './schema'
 
 export const ENDED: ReadonlySet<TaskStatus> = new Set(['completed', 'partial', 'failed', 'cancelled'])
@@ -22,9 +23,10 @@ export function useTask(id: string) {
     let source: EventSource | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let isGone = false
+    const begin = IS_DEMO ? lookOnce : connect // recorded tasks do not change
 
     function connect() {
-      source = new EventSource(`/api/v1/tasks/${id}/events`)
+      source = new EventSource(addressOf(`tasks/${id}/events`))
       source.addEventListener('open', () => setIsLost(false))
       source.addEventListener('task', event => {
         setTask(JSON.parse(event.data) as TaskView)
@@ -55,10 +57,10 @@ export function useTask(id: string) {
           return
         }
       }
-      timer = setTimeout(connect, AGAIN_MS)
+      timer = setTimeout(begin, AGAIN_MS)
     }
 
-    connect()
+    begin()
     return () => {
       isGone = true
       clearTimeout(timer)

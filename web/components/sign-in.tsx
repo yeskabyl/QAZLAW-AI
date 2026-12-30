@@ -2,12 +2,10 @@
 
 import { type FormEvent, useState } from 'react'
 import { api, type Refusal, refusalFrom } from '@/lib/api'
-import type { AccountView, StatementStatus } from '@/lib/schema'
+import type { AccountView } from '@/lib/schema'
+import { Introduction } from './introduction'
 import { useWords } from './language'
-import { Mark } from './mark'
 import { Problem } from './parts'
-
-const EXPLAINED: StatementStatus[] = ['verified_fact', 'interpretation', 'unconfirmed']
 
 export function SignIn({ signedIn }: { signedIn: (account: AccountView) => void }) {
   const { words } = useWords()
@@ -29,21 +27,7 @@ export function SignIn({ signedIn }: { signedIn: (account: AccountView) => void 
 
   return (
     <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-20">
-      <section>
-        <h1 className="max-w-[17ch] text-4xl leading-[1.1] font-bold tracking-tight sm:text-[3.25rem]">
-          {words.signIn.title}
-        </h1>
-        <p className="mt-6 max-w-[58ch] text-lg">{words.signIn.intro}</p>
-        <dl className="mt-8 grid max-w-[58ch] gap-5">
-          {EXPLAINED.map(status => (
-            <div key={status} className="grid grid-cols-[1.5rem_1fr] gap-x-4">
-              <Mark status={status} />
-              <dt className="font-semibold">{words.statements[status][0]}</dt>
-              <dd className="col-start-2 text-pencil">{words.statements[status][1]}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <Introduction />
       <form onSubmit={submit} className="sheet grid gap-5 p-6 sm:p-8">
         <div className="grid gap-1.5">
           <label htmlFor="email" className="font-medium">

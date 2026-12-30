@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Refusal, refusalFrom } from '@/lib/api'
+import { addressOf, IS_DEMO } from '@/lib/demo'
 import { day, fill } from '@/lib/format'
 import type { ReportView, TaskView } from '@/lib/schema'
 import { ENDED, useTask } from '@/lib/use-task'
@@ -86,7 +87,7 @@ function Head({ task }: { task: TaskView }) {
           )}
           {task.report_id && (
             <>
-              <a href={`/api/v1/reports/${task.report_id}/markdown`} download className="link">
+              <a href={addressOf(`reports/${task.report_id}/markdown`)} download="report.md" className="link">
                 {words.task.download}
               </a>
               <button type="button" className="link" onClick={() => window.print()}>
@@ -94,7 +95,9 @@ function Head({ task }: { task: TaskView }) {
               </button>
             </>
           )}
-          {!isOpen && <Removal question={words.earlier.sure} yes={words.earlier.yes} act={remove} />}
+          {!isOpen && !IS_DEMO && (
+            <Removal question={words.earlier.sure} yes={words.earlier.yes} act={remove} />
+          )}
         </div>
       </div>
       {task.status === 'failed' && (

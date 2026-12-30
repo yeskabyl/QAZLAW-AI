@@ -213,6 +213,20 @@ const russian = {
     sourceCode: 'Исходный код',
   },
   missing: { title: 'Такой страницы нет', back: 'К вопросам' },
+
+  demo: {
+    examples: 'Примеры',
+    note: 'Это демонстрация без сервера. Здесь лежат готовые примеры, а задать свой вопрос нельзя. Модель через API не подключалась, юрист отчёты не проверял.',
+    full: 'Полная версия на GitHub',
+    explained: {
+      title: 'Отчёты с разбором',
+      how: 'Ключа к модели не было. За агентов вручную отвечал ИИ-ассистент, который писал эту программу. Законы, поиск, сверка цитат и отметки настоящие.',
+    },
+    found: {
+      title: 'Отчёты без модели',
+      how: 'Так платформа отвечает, если модель не подключена: находит статьи и сверяет их редакции, но ничего не объясняет.',
+    },
+  },
   broken: {
     title: 'Страница сломалась',
     text: 'Это ошибка в программе, а не ваша. Задачи на сервере продолжают работать. Откройте страницу ещё раз.',
@@ -453,6 +467,20 @@ const kazakh: Words = {
     sourceCode: 'Бастапқы код',
   },
   missing: { title: 'Мұндай бет жоқ', back: 'Сұрақтарға' },
+
+  demo: {
+    examples: 'Мысалдар',
+    note: 'Бұл серверсіз көрсетілім. Мұнда дайын мысалдар бар, ал өз сұрағыңызды қою мүмкін емес. Модель API арқылы қосылған жоқ, есептерді заңгер тексерген жоқ.',
+    full: 'Толық нұсқасы GitHub сайтында',
+    explained: {
+      title: 'Талдауы бар есептер',
+      how: 'Модельдің кілті болған жоқ. Агенттердің орнына осы бағдарламаны жазған ЖИ-көмекші қолмен жауап берді. Заңдар, іздеу, дәйексөздерді салыстыру және белгілер нағыз.',
+    },
+    found: {
+      title: 'Модельсіз есептер',
+      how: 'Модель қосылмаса, платформа осылай жауап береді: баптарды табады, олардың редакциясын тексереді, бірақ ештеңе түсіндірмейді.',
+    },
+  },
   broken: {
     title: 'Бет ашылмай қалды',
     text: 'Бұл сіздің емес, бағдарламаның қатесі. Сервердегі тапсырмалар жұмысын жалғастыруда. Бетті қайта ашыңыз.',
@@ -693,6 +721,20 @@ const english: Words = {
     sourceCode: 'Source code',
   },
   missing: { title: 'There is no such page', back: 'To the questions' },
+
+  demo: {
+    examples: 'Examples',
+    note: 'This is a demo without a server. It holds recorded examples, and you cannot ask a question of your own. No model was connected through the API, and no lawyer has checked the reports.',
+    full: 'The full version on GitHub',
+    explained: {
+      title: 'Reports with an analysis',
+      how: 'There was no key for the model. The AI assistant that wrote this program answered for the agents by hand. The laws, the search, the comparison of quotes and the marks are real.',
+    },
+    found: {
+      title: 'Reports without a model',
+      how: 'This is how the platform answers when no model is connected: it finds articles and checks their editions, but explains nothing.',
+    },
+  },
   broken: {
     title: 'This page broke',
     text: 'It is a fault in the program, not yours. Tasks on the server keep running. Open the page again.',

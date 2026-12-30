@@ -1,2 +1,5 @@
 # Text files keep Unix line endings, also in a clone on Windows.
 * text=auto eol=lf
+
+# Recorded answers of the API for the demo
+web/demo/** linguist-generated
