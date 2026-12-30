@@ -284,7 +284,7 @@ def check(platform: Platform, backups: Path) -> None:
 
 
 def main() -> None:
-    with tempfile.TemporaryDirectory(prefix="qazlaw-check-", ignore_cleanup_errors=True) as backups:
+    with tempfile.TemporaryDirectory(prefix="qazlaw-check-") as backups:
         platform = Platform(backups)
         try:
             check(platform, Path(backups))
@@ -292,6 +292,9 @@ def main() -> None:
             print(platform.compose("logs", "--no-color", "--tail", "40"), file=sys.stderr)
             raise
         finally:
+            # A container wrote the backups, so on Linux they belong to root. A container has to delete them.
+            empty = ("--entrypoint", "find", "backup", "/backups", "-mindepth", "1", "-delete")
+            platform.compose("run", "--rm", "-T", "--no-deps", *empty)
             platform.compose("down", "--volumes", "--remove-orphans")
     print("Everything works.")
 

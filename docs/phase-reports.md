@@ -21,7 +21,7 @@ Two terms used below:
 - The tests with the clock set 10 and 400 days ahead, and on a laptop on battery.
 - Live progress through a real Redis and through the proxy, for more than five minutes in one connection. Phase 8 had left this open.
 - 47 rules broken on purpose. All are caught, four of them only since tests were added.
-- The demo, built as for GitHub Pages: all pages in three languages, on a wide and a narrow screen, a wrong address, and the download of a report.
+- The demo, built as for GitHub Pages: all pages in three languages, on a wide and a narrow screen, a wrong address, and the download of a report. Then the same at its public address, where all 141 recorded files are the ones in the repository.
 
 **Mistakes of earlier phases that came to light.** All are fixed, and those in the program have tests:
 
@@ -36,6 +36,7 @@ Two terms used below:
 - The README promised an import of "about an hour". It takes about two on this laptop.
 - A test passed only on the day it was written. Twelve others failed on battery, because they measured time by the clock.
 - Docker built the same image five times at once.
+- The trial of the server had run only on Windows. Its first run on Linux, in the CI, passed every step and then could not delete its own backups, because there they belong to `root`. A container deletes them now, and the deployment guide mentions the owner.
 
 **Not checked:**
 

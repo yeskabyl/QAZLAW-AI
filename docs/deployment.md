@@ -71,7 +71,7 @@ A backup is a folder with the database, the encrypted contracts and their checks
 0 3 * * * cd /srv/QAZLAW-AI && docker compose run --rm -T backup >> /var/log/qazlaw-backup.log 2>&1
 ```
 
-- **Copy the folder to another computer.** A backup on the same disk is lost together with the disk. `QAZLAW_BACKUP_DIR` in `.env` sets another place.
+- **Copy the folder to another computer.** A backup on the same disk is lost together with the disk. `QAZLAW_BACKUP_DIR` in `.env` sets another place. On Linux the backups belong to `root` and nobody else may read them, so copy and delete them with `sudo`.
 - **Protect it like the server itself.** Contracts are encrypted, but the questions of the users and what the agents concluded are not.
 - **Backups older than 14 days are deleted** (`QAZLAW_BACKUP_DAYS`). So a contract that its owner deletes is gone from the backups two weeks later. If you copy backups elsewhere, delete the old copies there as well.
 - The key, `.env`, the search model and the certificate are not in the backup. The last two are simply downloaded again.
